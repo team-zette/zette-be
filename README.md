@@ -6,11 +6,12 @@
 
 | 구분 | 기술과 구현 상태 |
 | --- | --- |
-| 백엔드 | P0 설계와 AI 연동 계약에 **Spring Boot**가 명시되어 있습니다. 현재 `main`은 초기 커밋 단계이며 JDK·Spring Boot 버전, 빌드 도구, DB, 배포 설정은 구현과 함께 기록합니다. |
+| 백엔드 | Java 21, Spring Boot 4.1.2, Gradle Wrapper |
+| 로컬 DB | Docker Compose, MySQL 8.4, Spring Data JPA, Flyway |
 | AI | **Python 3.12** 기반입니다. PyMuPDF로 PDF 텍스트를 읽고 Tesseract로 스캔 PDF·PNG/JPG/JPEG를 OCR합니다. DOCX는 python-docx, HWP 5.x는 olefile을 사용합니다. |
 | AI 연동 | 내부 동기 HTTP 계약은 합의됐습니다. 파서와 OCR 코드가 있으며, HTTP 서버 및 Gemini 추출 연동은 구현 전입니다. |
 
-확인 기준은 [백엔드 초기 커밋](https://github.com/team-zette/zette-be/tree/c161a9b23ad718b0d786b36b2f86d0f0edc91737), [AI 저장소 README](https://github.com/team-zette/zette-ai/blob/423ee4d683c841863862df4441dc64e6aa87f077/README.md), [AI 연동 계약](https://github.com/team-zette/zette-ai/blob/423ee4d683c841863862df4441dc64e6aa87f077/docs/ai_backend_integration_contract.md)입니다.
+확인 기준은 [백엔드 빌드 설정](build.gradle), [AI 저장소 README](https://github.com/team-zette/zette-ai/blob/423ee4d683c841863862df4441dc64e6aa87f077/README.md), [AI 연동 계약](https://github.com/team-zette/zette-ai/blob/423ee4d683c841863862df4441dc64e6aa87f077/docs/ai_backend_integration_contract.md)입니다.
 
 ## 주요 기능
 
@@ -22,6 +23,40 @@
 - **체크리스트·일정** — 확정한 제출 서류와 할 일로 체크리스트를 만들고 기간·마감일을 일정으로 관리
 
 백엔드는 분석 작업을 접수한 뒤 내부 `POST /api/v1/analyze`를 별도 작업에서 호출합니다. AI는 같은 서버에서 별도 프로세스로 실행하고 외부 접근을 차단합니다. 백엔드는 결과 저장과 작업 상태 갱신을 담당하며, 분석 종료 후 업로드 원본을 정리합니다. [AI 연동 계약](https://github.com/team-zette/zette-ai/blob/423ee4d683c841863862df4441dc64e6aa87f077/docs/ai_backend_integration_contract.md)
+
+## 로컬 DB 실행
+
+JDK 21과 Docker Compose가 필요합니다. Docker Desktop을 켜고 저장소 루트에서 명령을 실행합니다.
+
+### 1. 환경 설정과 MySQL 실행
+
+```bash
+docker compose version
+cp -n .env.example .env
+docker compose up -d db
+docker compose logs -f db
+```
+
+`.env`에는 로컬 DB 이름, 사용자명과 비밀번호를 설정합니다. `.env.example`은 팀과 공유하는 예시 파일입니다. MySQL은 빈 볼륨에서 처음 실행될 때 `.env`를 읽어 DB와 계정을 생성합니다. 기본 DB는 `zette`, 맥에서 접속할 주소는 `127.0.0.1:3307`입니다. 초기화 후 `.env`의 비밀번호를 변경한다면 MySQL 계정의 비밀번호도 함께 변경해야 합니다.
+
+로그에 `port: 3306`과 함께 `ready for connections`가 나오면 `Ctrl+C`로 로그 보기를 종료합니다. MySQL은 백그라운드에서 계속 실행됩니다.
+
+### 2. 애플리케이션 실행과 확인
+
+```bash
+SPRING_PROFILES_ACTIVE=local ./gradlew test
+SPRING_PROFILES_ACTIVE=local ./gradlew bootRun
+```
+
+다른 터미널에서 헬스 체크를 요청합니다.
+
+```bash
+curl -fsS http://localhost:8080/actuator/health
+```
+
+응답에 `"status":"UP"`이 있고, 애플리케이션 로그에서 Flyway가 MySQL에 연결됐는지 확인합니다. 첫 SQL이 추가되기 전에는 `No migrations found`가 표시될 수 있습니다. 서비스 테이블을 추가할 때는 `src/main/resources/db/migration/`에 Flyway SQL 파일을 둡니다.
+
+작업을 마치면 `docker compose stop db`로 MySQL을 멈출 수 있습니다. 로컬 DB 데이터는 볼륨에 보관됩니다.
 
 ## Git Convention
 

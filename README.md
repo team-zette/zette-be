@@ -1,2 +1,77 @@
-# zette-be
-제때(Zette) 백엔드 - 공공문서 실행사항 추출·일정 관리 서비스
+# Zette Backend
+
+제때(Zette)는 공공문서에서 신청 조건, 접수 기간, 최종 마감일, 제출 서류, 신청 방법, 해야 할 일을 추출해 체크리스트와 일정으로 관리하는 서비스입니다. 사용자는 추출값을 원문 근거와 비교한 뒤 수정·제외·확정할 수 있습니다.
+
+## 기술 스택
+
+| 구분 | 기술과 구현 상태 |
+| --- | --- |
+| 백엔드 | P0 설계와 AI 연동 계약에 **Spring Boot**가 명시되어 있습니다. 현재 `main`은 초기 커밋 단계이며 JDK·Spring Boot 버전, 빌드 도구, DB, 배포 설정은 구현과 함께 기록합니다. |
+| AI | **Python 3.12** 기반입니다. PyMuPDF로 PDF 텍스트를 읽고 Tesseract로 스캔 PDF·PNG/JPG/JPEG를 OCR합니다. DOCX는 python-docx, HWP 5.x는 olefile을 사용합니다. |
+| AI 연동 | 내부 동기 HTTP 계약은 합의됐습니다. 파서와 OCR 코드가 있으며, HTTP 서버 및 Gemini 추출 연동은 구현 전입니다. |
+
+확인 기준은 [백엔드 초기 커밋](https://github.com/team-zette/zette-be/tree/c161a9b23ad718b0d786b36b2f86d0f0edc91737), [AI 저장소 README](https://github.com/team-zette/zette-ai/blob/423ee4d683c841863862df4441dc64e6aa87f077/README.md), [AI 연동 계약](https://github.com/team-zette/zette-ai/blob/423ee4d683c841863862df4441dc64e6aa87f077/docs/ai_backend_integration_contract.md)입니다.
+
+## 주요 기능
+
+2026년 11월 3일자 프론트↔백엔드 API 명세 P0 v2의 협의 범위입니다.
+
+- **인증** — Google 로그인과 세션, 로그아웃, 내 정보 조회
+- **문서 분석** — 파일 한 개 업로드, 작업 상태와 추출 결과 조회
+- **결과 검토** — 추출값과 원문 위치 확인, 항목 수정·제외·확정
+- **체크리스트·일정** — 확정한 제출 서류와 할 일로 체크리스트를 만들고 기간·마감일을 일정으로 관리
+
+백엔드는 분석 작업을 접수한 뒤 내부 `POST /api/v1/analyze`를 별도 작업에서 호출합니다. AI는 같은 서버에서 별도 프로세스로 실행하고 외부 접근을 차단합니다. 백엔드는 결과 저장과 작업 상태 갱신을 담당하며, 분석 종료 후 업로드 원본을 정리합니다. [AI 연동 계약](https://github.com/team-zette/zette-ai/blob/423ee4d683c841863862df4441dc64e6aa87f077/docs/ai_backend_integration_contract.md)
+
+## Git Convention
+
+### 1. 브랜치 전략과 이름
+
+`dev`에서 작업 브랜치를 분기하고, 리뷰 후 `dev`에 병합합니다. 작업 브랜치는 `<type>/<작업명>` 형식을 사용하고 작업명은 소문자와 하이픈으로 작성합니다.
+
+| 유형 | 사용 기준 | 예시 |
+| --- | --- | --- |
+| `feature` | 기능 추가 | `feature/analysis-upload` |
+| `fix` | 오류 수정 | `fix/analysis-timeout` |
+| `refactor` | 동작을 유지하는 구조 개선 | `refactor/separate-ai-client` |
+| `test` | 테스트 추가·수정 | `test/analysis-ownership` |
+| `docs` | 문서 추가·수정 | `docs/swagger-convention` |
+| `chore` | 빌드·설정·의존성 | `chore/bootstrap-spring-boot` |
+
+### 2. 작업 흐름과 브랜치 보호
+
+```bash
+git switch main
+git pull --ff-only origin main
+git switch -c feature/analysis-upload
+# 변경 및 확인 후
+git push -u origin feature/analysis-upload
+```
+
+GitHub에서 `main`을 대상으로 PR을 엽니다. `main`에는 직접 푸시하지 않으며 긴급 수정도 작업 브랜치에서 리뷰를 거칩니다. 필수 검사와 브랜치 보호는 적용된 GitHub 설정을 따릅니다.
+
+### 3. 커밋·이슈·PR 제목
+
+커밋은 `<type>: <변경 요약>`으로 작성합니다. 이슈와 PR은 같은 유형을 대문자로 표시한 `[TYPE] <변경 요약>` 형식을 사용합니다.
+
+```text
+feature: 문서 분석 작업 접수 추가
+fix: 만료된 분석 응답 반영 차단
+[FEATURE] 분석 상태 조회 추가
+[DOCS] 업로드 오류 응답 예시 추가
+```
+
+PR 본문에는 변경 이유, 확인 방법과 결과, 프론트 API·AI 계약·DB에 미치는 영향을 적습니다. 관련 이슈가 있으면 링크합니다.
+
+### 4. 리뷰와 병합
+
+- 리뷰어가 변경 범위와 검증 결과를 확인하고, 수정 요청이 반영된 뒤 병합합니다.
+- API 변경은 프론트 명세와 Swagger 문서를 함께 확인합니다. AI 계약 변경은 AI 담당자와 스키마·예시·검증기의 변경 범위를 맞춥니다.
+- 저장 구조 변경은 기존 데이터 영향과 마이그레이션 방법을 확인합니다.
+- 테스트하지 못한 항목은 사유를 남기고, 적용된 필수 검사의 결과를 확인합니다.
+- 코드·로그·테스트·PR 본문에 업로드 원문, 개인정보, 비밀값이 포함됐는지 확인합니다.
+
+## 문서
+
+- [Swagger Convention](docs/swagger-convention.md)
+- [Backend Coding Convention](docs/backend-coding-convention.md)

@@ -19,10 +19,27 @@
 *.tar.gz
 *.rar
 
-# .env #
-.env
-.env.prod
-
 # virtual machine crash logs, see http://www.java.com/en/download/help/error_hotspot.xml
 hs_err_pid*
 replay_pid*
+
+# Gradle 빌드 결과와 캐시
+/.gradle/
+/build/
+/out/
+
+# IntelliJ 로컬 설정
+/.idea/
+*.iml
+
+# Spring Initializr 안내 파일과 macOS 메타데이터
+/HELP.md
+.DS_Store
+
+# 환경변수 파일과 공유용 예시
+.env
+.env.*
+!.env.example
+
+# Gradle Wrapper는 커밋에 포함
+!/gradle/wrapper/gradle-wrapper.jar

@@ -1,0 +1,205 @@
+// Zette ERD P0 구현 범위: P0 테이블 9개 + analysis_stats
+// 노션 ERD-P0버전 기준 + 팀 확정(2026-12-01): schedules timestamp + all_day, analysis_items.ai_item_id 추가, field_type 코드값. 노션에는 미반영
+
+Table users {
+  id bigint [pk, note: '사용자 ID']
+  email varchar [note: '중복 허용, 이메일만으로 계정을 합치지 않음']
+  name varchar [note: '이름']
+  role varchar [not null, note: 'USER, ADMIN']
+  status varchar [not null, note: 'ACTIVE, SUSPENDED']
+  created_at timestamp [not null, note: '가입 시각']
+  updated_at timestamp [not null, note: '수정 시각']
+
+  indexes {
+    (status, created_at)
+  }
+}
+
+Table user_oauth_accounts {
+  id bigint [pk, note: '연결 ID']
+  user_id bigint [not null, note: '사용자']
+  provider varchar [not null, note: 'GOOGLE, KAKAO']
+  provider_user_id varchar [not null, note: '제공자의 사용자 식별자']
+  created_at timestamp [not null, note: '연결 시각']
+
+  indexes {
+    (provider, provider_user_id) [unique]
+  }
+}
+
+Table analysis_jobs {
+  id bigint [pk, note: '분석 작업 ID']
+  user_id bigint [not null, note: '소유자']
+  file_name varchar [not null, note: '원본 파일명, 파일 삭제 후에도 유지']
+  file_type varchar [not null, note: 'PDF, IMAGE, HWP, DOCX']
+  status varchar [not null, note: 'PROCESSING, SUCCEEDED, FAILED, TIMED_OUT']
+  failure_code varchar [note: '프론트에 보여줄 실패 코드, 문구는 코드별로 백엔드에서 결정']
+  reupload_guide varchar [note: 'USE_DIFFERENT_FILE, RETRY_SAME_FILE']
+  schedules_generated_at timestamp [note: '일정 최초 생성 시각, 재생성 방지']
+  created_at timestamp [not null, note: '작업 접수 시각, 3분 제한 시작']
+  deadline_at timestamp [not null, note: '분석 마감시각, 재시도에도 동일']
+  completed_at timestamp [note: '작업 종료 시각']
+
+  indexes {
+    (user_id, created_at)
+    (status, deadline_at)
+  }
+}
+
+Table analysis_attempts {
+  id bigint [pk, note: 'AI에 보내는 시도 ID']
+  job_id bigint [not null, note: '분석 작업']
+  attempt_no int [not null, note: '시도 순번']
+  status varchar [not null, note: 'RUNNING, SUCCEEDED, FAILED, TIMED_OUT']
+  result_schema_version varchar [not null, note: '요청한 결과 스키마 버전']
+  ai_error_code varchar [note: 'AI 오류 코드']
+  integration_error_code varchar [note: '연결 끊김, 비JSON 응답, AI 요청 거부 등 연동 오류 코드']
+  retryable boolean [note: 'AI의 재시도 가능 진단']
+  requires_reupload boolean [note: 'AI의 재업로드 필요 진단']
+  failed_stage varchar [note: '실패 단계']
+  analysis_version varchar [note: '분석 버전']
+  gemini_model_id varchar [note: 'Gemini 모델 ID']
+  preprocessing_version varchar [note: '전처리 버전']
+  input_tokens int [note: '입력 토큰 수']
+  stage_durations json [note: '단계별 처리시간']
+  total_duration_ms bigint [note: 'AI 처리시간']
+  started_at timestamp [not null, note: '시도 시작 시각']
+  finished_at timestamp [note: '시도 종료 시각']
+
+  indexes {
+    (job_id, attempt_no) [unique]
+  }
+}
+
+Table analysis_items {
+  id bigint [pk, note: '항목 ID']
+  job_id bigint [not null, note: '분석 작업']
+  field_type varchar [not null, note: 'ELIGIBILITY_CONDITION, PERIOD, FINAL_DEADLINE, REQUIRED_DOCUMENT, APPLICATION_METHOD, REQUIRED_ACTION']
+  ai_item_id varchar [not null, note: 'AI 항목 ID (EL-001, DOC-001 등), dependency_item_ids가 참조']
+  sort_order int [not null, note: '필드 안의 표시 순서']
+  item_status varchar [not null, note: 'PRESENT, NOT_FOUND, INSUFFICIENT_EVIDENCE, NOT_APPLICABLE']
+  source_value text [note: '원문 값']
+  normalized_value json [note: 'AI 구조화 값']
+  evidence_quote text [note: '원문 근거']
+  source_location json [not null, note: '원문 위치']
+  review_required boolean [not null, note: '검토 필요 여부']
+  review_reasons json [not null, note: '검토 사유 코드 목록']
+  review_note text [note: '검토 사유 설명']
+  edited_value json [note: '사용자 수정값 (text, normalizedValue)']
+  excluded boolean [not null, note: '제외 여부']
+  confirmation_status varchar [not null, note: 'DRAFT, CONFIRMED, NEEDS_RECONFIRM']
+  confirmed_value json [note: '마지막 확정값, 재확정 전까지 체크리스트·일정의 기준']
+  confirmed_at timestamp [note: '마지막 확정 시각']
+  created_at timestamp [not null, note: '생성 시각']
+  updated_at timestamp [not null, note: '수정 시각']
+
+  indexes {
+    (job_id, field_type, sort_order)
+  }
+}
+
+Table pending_changes {
+  id bigint [pk, note: '변경 ID']
+  job_id bigint [not null, note: '분석 작업']
+  source_item_id bigint [not null, note: '변경을 일으킨 분석 항목']
+  checklist_item_id bigint [note: '변경 대상 체크리스트 항목']
+  schedule_id bigint [note: '변경 대상 일정']
+  target_type varchar [not null, note: 'CHECKLIST_ITEM, SCHEDULE']
+  change_type varchar [not null, note: 'CREATE, UPDATE, DELETE']
+  before_value json [note: '변경 전 값']
+  after_value json [note: '변경 후 값']
+  status varchar [not null, note: 'PENDING, APPLIED, DISCARDED']
+  created_at timestamp [not null, note: '생성 시각']
+  resolved_at timestamp [note: '처리 시각']
+}
+
+Table checklists {
+  id bigint [pk, note: '체크리스트 ID']
+  user_id bigint [not null, note: '소유자, 목록 조회용']
+  job_id bigint [not null, unique, note: '분석 작업당 1개']
+  title varchar [not null, note: '제목']
+  created_at timestamp [not null, note: '생성 시각']
+
+  indexes {
+    (user_id, created_at)
+  }
+}
+
+Table checklist_items {
+  id bigint [pk, note: '체크리스트 항목 ID']
+  checklist_id bigint [not null, note: '체크리스트']
+  source_item_id bigint [not null, unique, note: '원본 분석 항목']
+  name varchar [not null, note: '항목 이름']
+  completed boolean [not null, note: '완료 여부']
+  sort_order int [not null, note: '표시 순서']
+  created_at timestamp [not null, note: '생성 시각']
+  updated_at timestamp [not null, note: '수정 시각']
+  deleted_at timestamp [note: '사용자가 삭제한 시각']
+}
+
+Table schedules {
+  id bigint [pk, note: '일정 ID']
+  user_id bigint [not null, note: '소유자, 목록 조회용']
+  job_id bigint [not null, note: '분석 작업']
+  source_item_id bigint [not null, unique, note: '원본 분석 항목']
+  type varchar [not null, note: 'PERIOD, DEADLINE']
+  name varchar [not null, note: '일정 이름']
+  start_at timestamp [note: '기간 시작']
+  end_at timestamp [note: '기간 종료']
+  deadline_at timestamp [note: '최종 마감']
+  all_day boolean [not null, note: '시각 없이 날짜만 있는 일정 여부']
+  created_at timestamp [not null, note: '생성 시각']
+  updated_at timestamp [not null, note: '수정 시각']
+  deleted_at timestamp [note: '사용자가 삭제한 시각']
+
+  indexes {
+    (user_id, deadline_at)
+    (user_id, start_at)
+  }
+}
+
+Table analysis_stats {
+  id bigint [pk, note: '통계 행 ID']
+  file_type varchar [not null, note: 'PDF, IMAGE, HWP, DOCX']
+  status varchar [not null, note: 'SUCCEEDED, FAILED, TIMED_OUT']
+  created_at timestamp [not null, note: '작업 생성 시각, 통계 기간 기준']
+  completed_at timestamp [not null, note: '작업 종료 시각, 처리시간 계산에 사용']
+
+  indexes {
+    (created_at, file_type)
+  }
+
+  Note: '삭제 후에도 통계를 보존하기 위해 FK 없이 작업 종료 시 값을 복사함'
+}
+
+Ref: user_oauth_accounts.user_id > users.id [delete: cascade]
+Ref: analysis_jobs.user_id > users.id [delete: cascade]
+Ref: checklists.user_id > users.id [delete: cascade]
+Ref: schedules.user_id > users.id [delete: cascade]
+Ref: analysis_attempts.job_id > analysis_jobs.id [delete: cascade]
+Ref: analysis_items.job_id > analysis_jobs.id [delete: cascade]
+Ref: pending_changes.job_id > analysis_jobs.id [delete: cascade]
+Ref: checklists.job_id - analysis_jobs.id [delete: cascade]
+Ref: schedules.job_id > analysis_jobs.id [delete: cascade]
+Ref: checklist_items.checklist_id > checklists.id [delete: cascade]
+Ref: checklist_items.source_item_id - analysis_items.id [delete: cascade]
+Ref: schedules.source_item_id - analysis_items.id [delete: cascade]
+Ref: pending_changes.source_item_id > analysis_items.id [delete: cascade]
+Ref: pending_changes.checklist_item_id > checklist_items.id [delete: cascade]
+Ref: pending_changes.schedule_id > schedules.id [delete: cascade]
+
+TableGroup p0 {
+  users
+  user_oauth_accounts
+  analysis_jobs
+  analysis_attempts
+  analysis_items
+  pending_changes
+  checklists
+  checklist_items
+  schedules
+}
+
+TableGroup stats {
+  analysis_stats
+}

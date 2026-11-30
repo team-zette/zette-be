@@ -10,6 +10,7 @@ import jakarta.validation.Valid;
 import java.net.URI;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -51,5 +52,11 @@ public class ScheduleController {
             @PathVariable long scheduleId,
             @RequestBody UpdateScheduleRequest request) {
         return scheduleService.updateSchedule(1L, scheduleId, request);
+    }
+
+    @DeleteMapping("/{scheduleId}")
+    public ResponseEntity<Void> deleteSchedule(@PathVariable long scheduleId) {
+        scheduleService.deleteSchedule(1L, scheduleId);
+        return ResponseEntity.noContent().build();
     }
 }

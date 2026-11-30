@@ -134,6 +134,21 @@ public class ScheduleService {
         return findOwnedSchedule(userId, scheduleId);
     }
 
+    @Transactional
+    public void deleteSchedule(long userId, long scheduleId) {
+        int updatedRows = jdbcTemplate.update(
+                """
+                UPDATE schedules
+                SET deleted_at = CURRENT_TIMESTAMP(6), updated_at = CURRENT_TIMESTAMP(6)
+                WHERE id = ? AND user_id = ? AND deleted_at IS NULL
+                """,
+                scheduleId,
+                userId);
+        if (updatedRows == 0) {
+            throw notFoundSchedule();
+        }
+    }
+
     private AnalysisJob findOwnedJobForUpdate(long userId, long jobId) {
         List<AnalysisJob> jobs = jdbcTemplate.query(
                 "SELECT id, schedules_generated_at FROM analysis_jobs WHERE id = ? AND user_id = ? FOR UPDATE",

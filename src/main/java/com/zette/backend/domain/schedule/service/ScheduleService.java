@@ -11,7 +11,7 @@ import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.time.OffsetDateTime;
-import java.time.ZoneOffset;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import org.springframework.http.HttpStatus;
@@ -26,7 +26,7 @@ public class ScheduleService {
     private static final String PERIOD = "PERIOD";
     private static final String FINAL_DEADLINE = "FINAL_DEADLINE";
     private static final String DEADLINE = "DEADLINE";
-    private static final ZoneOffset SERVICE_TIME_ZONE = ZoneOffset.ofHours(9);
+    private static final ZoneId SERVICE_TIME_ZONE = ZoneId.of("Asia/Seoul");
 
     private final JdbcTemplate jdbcTemplate;
     public ScheduleService(JdbcTemplate jdbcTemplate) {
@@ -88,11 +88,11 @@ public class ScheduleService {
         parameters.add(userId);
         if (from != null) {
             query.append(" AND COALESCE(deadline_at, end_at, start_at) >= ?");
-            parameters.add(Timestamp.valueOf(from.atStartOfDay()));
+            parameters.add(toTimestamp(from));
         }
         if (to != null) {
             query.append(" AND COALESCE(start_at, deadline_at, end_at) < ?");
-            parameters.add(Timestamp.valueOf(to.plusDays(1).atStartOfDay()));
+            parameters.add(toTimestamp(to.plusDays(1)));
         }
         query.append(" ORDER BY COALESCE(start_at, deadline_at, end_at), id");
 
@@ -284,10 +284,14 @@ public class ScheduleService {
         }
         try {
             if (value.length() == 10) {
-                return new DateValue(Timestamp.valueOf(LocalDate.parse(value).atStartOfDay()), value, true);
+                LocalDate date = LocalDate.parse(value);
+                return new DateValue(toTimestamp(date), date.toString(), true);
             }
             OffsetDateTime dateTime = OffsetDateTime.parse(value);
-            return new DateValue(Timestamp.from(dateTime.toInstant()), dateTime.toString(), false);
+            return new DateValue(
+                    Timestamp.from(dateTime.toInstant()),
+                    dateTime.toInstant().atZone(SERVICE_TIME_ZONE).toOffsetDateTime().toString(),
+                    false);
         } catch (RuntimeException exception) {
             return null;
         }
@@ -388,9 +392,13 @@ public class ScheduleService {
             return null;
         }
         if (allDay) {
-            return timestamp.toLocalDateTime().toLocalDate().toString();
+            return timestamp.toInstant().atZone(SERVICE_TIME_ZONE).toLocalDate().toString();
         }
-        return timestamp.toInstant().atOffset(SERVICE_TIME_ZONE).toString();
+        return timestamp.toInstant().atZone(SERVICE_TIME_ZONE).toOffsetDateTime().toString();
+    }
+
+    private Timestamp toTimestamp(LocalDate date) {
+        return Timestamp.from(date.atStartOfDay(SERVICE_TIME_ZONE).toInstant());
     }
 
     private record AnalysisJob(long id, Timestamp schedulesGeneratedAt) {

@@ -7,7 +7,6 @@ import com.zette.backend.domain.schedule.dto.response.ScheduleListResponse;
 import com.zette.backend.domain.schedule.dto.response.ScheduleResponse;
 import com.zette.backend.domain.schedule.service.ScheduleService;
 import jakarta.validation.Valid;
-import java.net.URI;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -19,6 +18,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import tools.jackson.databind.JsonNode;
 
 @Profile("local")
 @RestController
@@ -36,7 +36,6 @@ public class ScheduleController {
             @Valid @RequestBody CreateSchedulesRequest request) {
         CreateSchedulesResponse response = scheduleService.createSchedules(1L, request.jobId());
         return ResponseEntity.status(response.created() ? 201 : 200)
-                .location(URI.create("/api/schedules?jobId=" + request.jobId()))
                 .body(response);
     }
 
@@ -50,8 +49,8 @@ public class ScheduleController {
     @PatchMapping("/{scheduleId}")
     public ScheduleResponse updateSchedule(
             @PathVariable long scheduleId,
-            @RequestBody UpdateScheduleRequest request) {
-        return scheduleService.updateSchedule(1L, scheduleId, request);
+            @RequestBody(required = false) JsonNode requestBody) {
+        return scheduleService.updateSchedule(1L, scheduleId, UpdateScheduleRequest.from(requestBody));
     }
 
     @DeleteMapping("/{scheduleId}")

@@ -1,3 +1,9 @@
 spring:
   application:
     name: zette-be
+
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false

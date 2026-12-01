@@ -56,6 +56,12 @@ curl -fsS http://localhost:8080/actuator/health
 
 응답에 `"status":"UP"`이 있고, 애플리케이션 로그에서 Flyway가 MySQL에 연결됐는지 확인합니다. 첫 SQL이 추가되기 전에는 `No migrations found`가 표시될 수 있습니다. 서비스 테이블을 추가할 때는 `src/main/resources/db/migration/`에 Flyway SQL 파일을 둡니다.
 
+### 3. 로컬 Swagger UI
+
+애플리케이션을 `local` 프로필로 실행한 뒤 [Swagger UI](http://localhost:8080/swagger-ui.html)에서 백엔드가 노출하는 프론트 API의 요청·응답을 확인하고 호출할 수 있습니다. OpenAPI JSON은 `http://localhost:8080/v3/api-docs`에서 제공합니다.
+
+Swagger UI와 OpenAPI 문서는 `local` 프로필에서만 활성화됩니다. 내부 AI 분석 API는 Swagger 문서에 포함하지 않습니다.
+
 작업을 마치면 `docker compose stop db`로 MySQL을 멈출 수 있습니다. 로컬 DB 데이터는 볼륨에 보관됩니다.
 
 ## Git Convention

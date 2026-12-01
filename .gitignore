@@ -43,3 +43,6 @@ replay_pid*
 
 # Gradle Wrapper는 커밋에 포함
 !/gradle/wrapper/gradle-wrapper.jar
+
+# 로컬 에이전트 작업 지침
+/AGENTS.md

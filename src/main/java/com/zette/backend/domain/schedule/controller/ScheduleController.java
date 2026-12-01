@@ -1,5 +1,6 @@
 package com.zette.backend.domain.schedule.controller;
 
+import com.zette.backend.domain.schedule.controller.docs.ScheduleControllerDocs;
 import com.zette.backend.domain.schedule.dto.request.CreateSchedulesRequest;
 import com.zette.backend.domain.schedule.dto.request.UpdateScheduleRequest;
 import com.zette.backend.domain.schedule.dto.response.CreateSchedulesResponse;
@@ -23,7 +24,7 @@ import tools.jackson.databind.JsonNode;
 @Profile("local")
 @RestController
 @RequestMapping("/api/schedules")
-public class ScheduleController {
+public class ScheduleController implements ScheduleControllerDocs {
 
     private final ScheduleService scheduleService;
 
@@ -32,6 +33,7 @@ public class ScheduleController {
     }
 
     @PostMapping
+    @Override
     public ResponseEntity<CreateSchedulesResponse> createSchedules(
             @Valid @RequestBody CreateSchedulesRequest request) {
         CreateSchedulesResponse response = scheduleService.createSchedules(1L, request.jobId());
@@ -40,6 +42,7 @@ public class ScheduleController {
     }
 
     @GetMapping
+    @Override
     public ScheduleListResponse getSchedules(
             @RequestParam(required = false) String from,
             @RequestParam(required = false) String to) {
@@ -47,6 +50,7 @@ public class ScheduleController {
     }
 
     @PatchMapping("/{scheduleId}")
+    @Override
     public ScheduleResponse updateSchedule(
             @PathVariable long scheduleId,
             @RequestBody(required = false) JsonNode requestBody) {
@@ -54,6 +58,7 @@ public class ScheduleController {
     }
 
     @DeleteMapping("/{scheduleId}")
+    @Override
     public ResponseEntity<Void> deleteSchedule(@PathVariable long scheduleId) {
         scheduleService.deleteSchedule(1L, scheduleId);
         return ResponseEntity.noContent().build();

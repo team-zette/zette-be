@@ -1,6 +1,5 @@
 package com.zette.backend.domain.schedule.exception;
 
-import jakarta.servlet.http.HttpServletRequest;
 import java.util.Map;
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.ResponseEntity;

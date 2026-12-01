@@ -14,8 +14,9 @@ import org.springframework.web.multipart.support.MissingServletRequestPartExcept
  * 컨트롤러에서 올라온 예외를 공통 오류 응답으로 바꾼다.
  *
  * <p>여기서 처리하지 않은 예외(예상하지 못한 오류, 없는 경로 등)는 {@link ApiErrorAttributes}가
- * 같은 {@code { code, message }} 형식으로 바꾼다. 모든 예외를 잡는 {@code Exception} 처리기를 두지 않는 이유는,
- * 도메인별 처리기(예: {@code ScheduleExceptionHandler})보다 먼저 선택되어 그 처리를 가로챌 수 있기 때문이다.
+ * 같은 {@code { code, message }} 형식으로 바꾼다. {@code ApiErrorAttributes}는 컨트롤러 밖(필터, 없는 경로)의 오류까지
+ * 처리하므로, 여기에 모든 예외를 잡는 {@code Exception} 처리기를 따로 두지 않는다.
+ * (두면 나중에 다른 {@code @RestControllerAdvice}를 추가했을 때 그쪽 처리를 가로챌 수도 있다.)
  */
 @RestControllerAdvice
 public class GlobalExceptionHandler {

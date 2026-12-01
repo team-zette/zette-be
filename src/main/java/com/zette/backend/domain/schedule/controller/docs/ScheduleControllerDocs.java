@@ -42,7 +42,9 @@ public interface ScheduleControllerDocs {
                     description = "확정된 일정 생성 대상 항목이 없음",
                     content = @Content(schema = @Schema(type = "object", example = "{\"code\":\"NO_CONFIRMED_ITEMS\",\"message\":\"일정으로 만들 확정 항목이 없습니다.\"}")))
     })
-    ResponseEntity<CreateSchedulesResponse> createSchedules(CreateSchedulesRequest request);
+    ResponseEntity<CreateSchedulesResponse> createSchedules(
+            @Parameter(hidden = true) Long userId,
+            CreateSchedulesRequest request);
 
     @Operation(summary = "일정 목록 조회", description = "기간 조건에 맞는 삭제되지 않은 내부 일정을 조회합니다.")
     @ApiResponses({
@@ -56,6 +58,7 @@ public interface ScheduleControllerDocs {
                     content = @Content(schema = @Schema(type = "object", example = "{\"code\":\"INVALID_REQUEST\",\"message\":\"요청 값을 확인해 주세요.\"}")))
     })
     ScheduleListResponse getSchedules(
+            @Parameter(hidden = true) Long userId,
             @Parameter(description = "조회 시작일 (YYYY-MM-DD)") String from,
             @Parameter(description = "조회 종료일 (YYYY-MM-DD)") String to);
 
@@ -75,6 +78,7 @@ public interface ScheduleControllerDocs {
                     content = @Content(schema = @Schema(type = "object", example = "{\"code\":\"NOT_FOUND\",\"message\":\"일정을 찾을 수 없습니다.\"}")))
     })
     ScheduleResponse updateSchedule(
+            @Parameter(hidden = true) Long userId,
             @Parameter(description = "일정 ID") long scheduleId,
             JsonNode requestBody);
 
@@ -86,5 +90,7 @@ public interface ScheduleControllerDocs {
                     description = "일정을 찾을 수 없음",
                     content = @Content(schema = @Schema(type = "object", example = "{\"code\":\"NOT_FOUND\",\"message\":\"일정을 찾을 수 없습니다.\"}")))
     })
-    ResponseEntity<Void> deleteSchedule(@Parameter(description = "일정 ID") long scheduleId);
+    ResponseEntity<Void> deleteSchedule(
+            @Parameter(hidden = true) Long userId,
+            @Parameter(description = "일정 ID") long scheduleId);
 }

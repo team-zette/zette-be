@@ -7,6 +7,7 @@ import com.zette.backend.domain.schedule.dto.response.CreateSchedulesResponse;
 import com.zette.backend.domain.schedule.dto.response.ScheduleListResponse;
 import com.zette.backend.domain.schedule.dto.response.ScheduleResponse;
 import com.zette.backend.domain.schedule.service.ScheduleService;
+import com.zette.backend.global.security.LoginUser;
 import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -35,8 +36,9 @@ public class ScheduleController implements ScheduleControllerDocs {
     @PostMapping
     @Override
     public ResponseEntity<CreateSchedulesResponse> createSchedules(
+            @LoginUser Long userId,
             @Valid @RequestBody CreateSchedulesRequest request) {
-        CreateSchedulesResponse response = scheduleService.createSchedules(1L, request.jobId());
+        CreateSchedulesResponse response = scheduleService.createSchedules(userId, request.jobId());
         return ResponseEntity.status(response.created() ? 201 : 200)
                 .body(response);
     }
@@ -44,23 +46,25 @@ public class ScheduleController implements ScheduleControllerDocs {
     @GetMapping
     @Override
     public ScheduleListResponse getSchedules(
+            @LoginUser Long userId,
             @RequestParam(required = false) String from,
             @RequestParam(required = false) String to) {
-        return new ScheduleListResponse(scheduleService.getSchedules(1L, from, to));
+        return new ScheduleListResponse(scheduleService.getSchedules(userId, from, to));
     }
 
     @PatchMapping("/{scheduleId}")
     @Override
     public ScheduleResponse updateSchedule(
+            @LoginUser Long userId,
             @PathVariable long scheduleId,
             @RequestBody(required = false) JsonNode requestBody) {
-        return scheduleService.updateSchedule(1L, scheduleId, UpdateScheduleRequest.from(requestBody));
+        return scheduleService.updateSchedule(userId, scheduleId, UpdateScheduleRequest.from(requestBody));
     }
 
     @DeleteMapping("/{scheduleId}")
     @Override
-    public ResponseEntity<Void> deleteSchedule(@PathVariable long scheduleId) {
-        scheduleService.deleteSchedule(1L, scheduleId);
+    public ResponseEntity<Void> deleteSchedule(@LoginUser Long userId, @PathVariable long scheduleId) {
+        scheduleService.deleteSchedule(userId, scheduleId);
         return ResponseEntity.noContent().build();
     }
 }

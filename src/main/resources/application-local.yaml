@@ -17,3 +17,8 @@ springdoc:
     path: /swagger-ui.html
     operations-sorter: alpha
     tags-sorter: alpha
+
+zette:
+  auth:
+    # @LoginUser 임시 구현: 인증 전까지 로컬에서 쓰는 사용자 ID
+    local-user-id: 1

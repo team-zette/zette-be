@@ -1,0 +1,18 @@
+package com.zette.backend.domain.analysis.dto.response;
+
+import com.zette.backend.domain.analysis.entity.AnalysisJob;
+import com.zette.backend.domain.analysis.entity.AnalysisJobStatus;
+import io.swagger.v3.oas.annotations.media.Schema;
+import java.time.OffsetDateTime;
+
+public record CreateAnalysisJobResponse(
+        @Schema(description = "분석 작업 ID", example = "123") Long jobId,
+        @Schema(description = "접수 직후에는 항상 PROCESSING", example = "PROCESSING") AnalysisJobStatus status,
+        @Schema(description = "원본 파일명", example = "sample-notice.pdf") String fileName,
+        @Schema(description = "접수 시각", example = "2026-11-02T10:00:00+09:00") OffsetDateTime createdAt) {
+
+    public static CreateAnalysisJobResponse from(AnalysisJob job) {
+        return new CreateAnalysisJobResponse(
+                job.getId(), job.getStatus(), job.getFileName(), ApiDateTime.from(job.getCreatedAt()));
+    }
+}

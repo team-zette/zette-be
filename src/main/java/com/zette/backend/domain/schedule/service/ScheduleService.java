@@ -4,7 +4,9 @@ import com.zette.backend.domain.schedule.dto.request.UpdateScheduleRequest;
 import com.zette.backend.domain.schedule.dto.response.CreateSchedulesResponse;
 import com.zette.backend.domain.schedule.dto.response.ScheduleResponse;
 import com.zette.backend.domain.schedule.dto.response.SkippedScheduleItemResponse;
-import com.zette.backend.domain.schedule.exception.ScheduleApiException;
+import com.zette.backend.domain.schedule.exception.ScheduleErrorCode;
+import com.zette.backend.global.exception.BusinessException;
+import com.zette.backend.global.exception.CommonErrorCode;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
@@ -14,7 +16,6 @@ import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
-import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -42,7 +43,7 @@ public class ScheduleService {
 
         List<AnalysisItem> items = findConfirmedDateItems(jobId);
         if (items.isEmpty()) {
-            throw new ScheduleApiException(HttpStatus.CONFLICT, "NO_CONFIRMED_ITEMS", "일정으로 만들 확정 항목이 없습니다.");
+            throw new BusinessException(ScheduleErrorCode.NO_CONFIRMED_ITEMS);
         }
 
         List<ScheduleResponse> schedules = new ArrayList<>();
@@ -156,7 +157,7 @@ public class ScheduleService {
                 jobId,
                 userId);
         if (jobs.isEmpty()) {
-            throw new ScheduleApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "분석 작업을 찾을 수 없습니다.");
+            throw new BusinessException(CommonErrorCode.NOT_FOUND, "분석 작업을 찾을 수 없습니다.");
         }
         return jobs.getFirst();
     }
@@ -243,7 +244,7 @@ public class ScheduleService {
             name = item.sourceValue();
         }
         if (name == null || name.isBlank()) {
-            throw new ScheduleApiException(HttpStatus.CONFLICT, "NO_CONFIRMED_ITEMS", "일정 이름을 만들 수 있는 확정값이 없습니다.");
+            throw new BusinessException(ScheduleErrorCode.NO_CONFIRMED_ITEMS, "일정 이름을 만들 수 있는 확정값이 없습니다.");
         }
 
         if (PERIOD.equals(item.fieldType())) {
@@ -343,12 +344,12 @@ public class ScheduleService {
         }
     }
 
-    private ScheduleApiException invalidRequest(String message) {
-        return new ScheduleApiException(HttpStatus.BAD_REQUEST, "INVALID_REQUEST", message);
+    private BusinessException invalidRequest(String message) {
+        return new BusinessException(CommonErrorCode.INVALID_REQUEST, message);
     }
 
-    private ScheduleApiException notFoundSchedule() {
-        return new ScheduleApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "일정을 찾을 수 없습니다.");
+    private BusinessException notFoundSchedule() {
+        return new BusinessException(CommonErrorCode.NOT_FOUND, "일정을 찾을 수 없습니다.");
     }
 
     private String parseName(JsonNode name) {

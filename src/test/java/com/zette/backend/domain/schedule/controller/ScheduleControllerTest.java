@@ -17,13 +17,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.zette.backend.domain.schedule.dto.request.UpdateScheduleRequest;
 import com.zette.backend.domain.schedule.dto.response.CreateSchedulesResponse;
 import com.zette.backend.domain.schedule.dto.response.ScheduleResponse;
-import com.zette.backend.domain.schedule.exception.ScheduleApiException;
+import com.zette.backend.domain.schedule.exception.ScheduleErrorCode;
 import com.zette.backend.domain.schedule.service.ScheduleService;
+import com.zette.backend.global.exception.BusinessException;
+import com.zette.backend.global.exception.CommonErrorCode;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -113,11 +114,24 @@ class ScheduleControllerTest {
     @Test
     void scheduleServiceNotFoundIsReturnedAs404() throws Exception {
         when(scheduleService.getSchedules(1L, null, null))
-                .thenThrow(new ScheduleApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "일정을 찾을 수 없습니다."));
+                .thenThrow(new BusinessException(CommonErrorCode.NOT_FOUND, "일정을 찾을 수 없습니다."));
 
         mockMvc.perform(get("/api/schedules"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("NOT_FOUND"));
+    }
+
+    @Test
+    void noConfirmedItemsIsReturnedAs409() throws Exception {
+        when(scheduleService.createSchedules(1L, 1001L))
+                .thenThrow(new BusinessException(ScheduleErrorCode.NO_CONFIRMED_ITEMS));
+
+        mockMvc.perform(post("/api/schedules")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"jobId\":1001}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("NO_CONFIRMED_ITEMS"))
+                .andExpect(jsonPath("$.message").value("일정으로 만들 확정 항목이 없습니다."));
     }
 
     private ScheduleResponse deadlineSchedule(long scheduleId) {

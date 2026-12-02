@@ -1,8 +1,8 @@
 package com.zette.backend.domain.schedule.dto.request;
 
-import com.zette.backend.domain.schedule.exception.ScheduleApiException;
+import com.zette.backend.global.exception.BusinessException;
+import com.zette.backend.global.exception.CommonErrorCode;
 import java.util.Set;
-import org.springframework.http.HttpStatus;
 import tools.jackson.databind.JsonNode;
 
 public record UpdateScheduleRequest(
@@ -21,7 +21,7 @@ public record UpdateScheduleRequest(
         return new UpdateScheduleRequest(requestBody.get("name"), requestBody.get("deadline"));
     }
 
-    private static ScheduleApiException invalidRequest() {
-        return new ScheduleApiException(HttpStatus.BAD_REQUEST, "INVALID_REQUEST", "요청 값을 확인해 주세요.");
+    private static BusinessException invalidRequest() {
+        return new BusinessException(CommonErrorCode.INVALID_REQUEST);
     }
 }

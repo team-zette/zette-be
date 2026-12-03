@@ -1,0 +1,38 @@
+package com.zette.backend.domain.analysis.exception;
+
+import com.zette.backend.global.exception.ErrorCode;
+import org.springframework.http.HttpStatus;
+
+/**
+ * 문서 분석 API의 업무별 오류 코드. 25MB 초과는 컨트롤러 전에 걸리므로 {@code CommonErrorCode.FILE_TOO_LARGE}를 쓴다.
+ */
+public enum AnalysisErrorCode implements ErrorCode {
+
+    FILE_REQUIRED(HttpStatus.BAD_REQUEST, "업로드할 파일을 선택해 주세요."),
+    MULTIPLE_FILES_NOT_ALLOWED(HttpStatus.BAD_REQUEST, "파일은 1개만 업로드할 수 있습니다."),
+    FILENAME_REQUIRED(HttpStatus.BAD_REQUEST, "파일 이름을 확인해 주세요."),
+    UNSUPPORTED_FILE_TYPE(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "PDF, HWP, DOCX, JPG, PNG 파일만 업로드할 수 있습니다.");
+
+    private final HttpStatus status;
+    private final String message;
+
+    AnalysisErrorCode(HttpStatus status, String message) {
+        this.status = status;
+        this.message = message;
+    }
+
+    @Override
+    public HttpStatus status() {
+        return status;
+    }
+
+    @Override
+    public String code() {
+        return name();
+    }
+
+    @Override
+    public String message() {
+        return message;
+    }
+}

@@ -1,0 +1,136 @@
+package com.zette.backend.domain.analysis.controller;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.zette.backend.domain.analysis.dto.response.AnalysisJobListResponse;
+import com.zette.backend.domain.analysis.dto.response.CreateAnalysisJobResponse;
+import com.zette.backend.domain.analysis.entity.AnalysisJobStatus;
+import com.zette.backend.domain.analysis.service.AnalysisJobService;
+import com.zette.backend.domain.analysis.service.AnalysisUploadValidator;
+import com.zette.backend.global.exception.BusinessException;
+import com.zette.backend.global.exception.CommonErrorCode;
+import java.time.OffsetDateTime;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.AbstractMockHttpServletRequestBuilder;
+
+@ActiveProfiles("local")
+@WebMvcTest(AnalysisJobController.class)
+@Import(AnalysisUploadValidator.class)
+class AnalysisJobControllerTest {
+
+    private static final String URL = "/api/analysis-jobs";
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @MockitoBean
+    private AnalysisJobService analysisJobService;
+
+    @ParameterizedTest
+    @ValueSource(strings = {"a.pdf", "a.hwp", "a.docx", "a.jpg", "a.jpeg", "a.png", "공고문.v2.PDF"})
+    void supportedFileIsAccepted(String fileName) throws Exception {
+        when(analysisJobService.createJob(1L, fileName)).thenReturn(new CreateAnalysisJobResponse(
+                123L, AnalysisJobStatus.PROCESSING, fileName, OffsetDateTime.parse("2026-11-02T10:00:00+09:00")));
+
+        mockMvc.perform(multipart(URL).file(file("file", fileName)))
+                .andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.jobId").value(123))
+                .andExpect(jsonPath("$.status").value("PROCESSING"))
+                .andExpect(jsonPath("$.fileName").value(fileName))
+                .andExpect(jsonPath("$.createdAt").value("2026-11-02T10:00:00+09:00"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"a.hwpx", "a.txt", "pdf", "a.pdf.exe", "a."})
+    void unsupportedFileIsRejected(String fileName) throws Exception {
+        expectUploadError(multipart(URL).file(file("file", fileName)), 415, "UNSUPPORTED_FILE_TYPE");
+    }
+
+    @Test
+    void missingFileIsRejected() throws Exception {
+        expectUploadError(multipart(URL), 400, "FILE_REQUIRED");
+        expectUploadError(multipart(URL).file(file("other", "a.pdf")), 400, "FILE_REQUIRED");
+    }
+
+    @Test
+    void emptyFileIsRejected() throws Exception {
+        expectUploadError(
+                multipart(URL).file(new MockMultipartFile("file", "a.pdf", null, new byte[0])), 400, "FILE_REQUIRED");
+    }
+
+    @Test
+    void multipleFilesAreRejected() throws Exception {
+        expectUploadError(
+                multipart(URL).file(file("file", "a.pdf")).file(file("file", "b.pdf")),
+                400,
+                "MULTIPLE_FILES_NOT_ALLOWED");
+        expectUploadError(
+                multipart(URL).file(file("file", "a.pdf")).file(file("other", "b.pdf")),
+                400,
+                "MULTIPLE_FILES_NOT_ALLOWED");
+    }
+
+    @Test
+    void missingFileNameIsRejected() throws Exception {
+        expectUploadError(multipart(URL).file(file("file", "  ")), 400, "FILENAME_REQUIRED");
+        // filename이 없는 파트는 일반 폼 값으로 들어온다.
+        expectUploadError(multipart(URL).param("file", "content"), 400, "FILENAME_REQUIRED");
+    }
+
+    @Test
+    void tooLongFileNameIsRejected() throws Exception {
+        expectUploadError(multipart(URL).file(file("file", "a".repeat(252) + ".pdf")), 400, "INVALID_REQUEST");
+    }
+
+    @Test
+    void listUsesDefaultPage() throws Exception {
+        when(analysisJobService.getJobs(1L, 0, 20)).thenReturn(new AnalysisJobListResponse(List.of(), 0, 20, 0));
+
+        mockMvc.perform(get(URL))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items").isArray())
+                .andExpect(jsonPath("$.size").value(20));
+
+        verify(analysisJobService).getJobs(1L, 0, 20);
+    }
+
+    @Test
+    void missingJobIsReturnedAs404() throws Exception {
+        when(analysisJobService.getJob(eq(1L), any(Long.class)))
+                .thenThrow(new BusinessException(CommonErrorCode.NOT_FOUND));
+
+        mockMvc.perform(get(URL + "/{jobId}", 999))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("NOT_FOUND"));
+    }
+
+    private void expectUploadError(AbstractMockHttpServletRequestBuilder<?> request, int status, String code)
+            throws Exception {
+        mockMvc.perform(request)
+                .andExpect(status().is(status))
+                .andExpect(jsonPath("$.code").value(code));
+        verifyNoInteractions(analysisJobService);
+    }
+
+    private MockMultipartFile file(String partName, String fileName) {
+        return new MockMultipartFile(partName, fileName, null, "content".getBytes());
+    }
+}

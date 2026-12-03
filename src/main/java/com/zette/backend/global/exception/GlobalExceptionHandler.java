@@ -8,6 +8,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.multipart.support.MissingServletRequestPartException;
 
 /**
@@ -38,6 +39,12 @@ public class GlobalExceptionHandler {
     })
     public ResponseEntity<ErrorResponse> handleInvalidRequest() {
         return error(CommonErrorCode.INVALID_REQUEST);
+    }
+
+    /** 업로드 크기 제한({@code spring.servlet.multipart})은 컨트롤러에 들어오기 전에 걸린다. */
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ResponseEntity<ErrorResponse> handleMaxUploadSizeExceeded() {
+        return error(CommonErrorCode.FILE_TOO_LARGE);
     }
 
     private ResponseEntity<ErrorResponse> error(ErrorCode errorCode) {

@@ -1,6 +1,16 @@
 spring:
   application:
     name: zette-be
+  servlet:
+    multipart:
+      max-file-size: 25MB
+      # 파일 1개(25MB)와 multipart 헤더를 합친 크기
+      max-request-size: 26MB
+
+server:
+  tomcat:
+    # 제한을 넘은 요청도 본문을 이만큼 읽고 버려야 연결이 끊기지 않고 413 응답이 전달된다.
+    max-swallow-size: 100MB
 
 springdoc:
   api-docs:

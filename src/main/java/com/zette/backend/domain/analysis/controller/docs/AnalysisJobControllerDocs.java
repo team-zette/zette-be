@@ -6,6 +6,7 @@ import com.zette.backend.domain.analysis.dto.response.CreateAnalysisJobResponse;
 import com.zette.backend.global.exception.ErrorResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.headers.Header;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.media.SchemaProperty;
@@ -48,6 +49,14 @@ public interface AnalysisJobControllerDocs {
     @ApiResponse(
             responseCode = "415",
             description = "UNSUPPORTED_FILE_TYPE",
+            content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+    @ApiResponse(
+            responseCode = "503",
+            description = "ANALYSIS_BUSY (분석 대기 한도 초과)",
+            headers = @Header(
+                    name = "Retry-After",
+                    description = "다시 시도하기까지 기다릴 시간(초)",
+                    schema = @Schema(type = "integer", example = "30")),
             content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     ResponseEntity<CreateAnalysisJobResponse> createAnalysisJob(
             @Parameter(hidden = true) Long userId,

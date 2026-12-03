@@ -1,0 +1,241 @@
+{
+  "contract_schema_version": "0.1.1",
+  "result_schema_version": "1.0.0",
+  "status": "success",
+  "request_context": {
+    "analysis_job_id": "0",
+    "attempt_id": "0",
+    "ai_execution_id": null
+  },
+  "analysis_result": {
+    "fields": {
+      "eligibility_conditions": [
+        {
+          "item_id": "EL-001",
+          "item_status": "present",
+          "source_value": "만 19세 이상 34세 이하 청년",
+          "normalized_value": {
+            "subject": "신청자",
+            "attribute": "나이",
+            "comparator": "between",
+            "value": "19~34",
+            "unit": "세",
+            "condition": null,
+            "exceptions": []
+          },
+          "evidence_quote": "만 19세 이상 34세 이하 청년",
+          "source_location": {
+            "locator_type": "page",
+            "page_number": 1,
+            "section_title": null,
+            "location_note": null,
+            "image_region": null
+          },
+          "review_required": false,
+          "review_reasons": [],
+          "review_note": null
+        }
+      ],
+      "periods": [
+        {
+          "item_id": "PER-001",
+          "item_status": "present",
+          "source_value": "2026년 12월 10일 ~ 12월 20일",
+          "normalized_value": {
+            "date_type": "date_range",
+            "start_iso": "2026-12-10",
+            "end_iso": "2026-12-20",
+            "timezone": "Asia/Seoul",
+            "precision": "date",
+            "conflict_values": [],
+            "notes": null
+          },
+          "evidence_quote": "2026년 12월 10일 ~ 12월 20일",
+          "source_location": {
+            "locator_type": "page",
+            "page_number": 1,
+            "section_title": null,
+            "location_note": null,
+            "image_region": null
+          },
+          "review_required": false,
+          "review_reasons": [],
+          "review_note": null
+        }
+      ],
+      "final_deadlines": [
+        {
+          "item_id": "DL-001",
+          "item_status": "present",
+          "source_value": "2026년 12월 20일 18:00까지",
+          "normalized_value": {
+            "date_type": "exact_datetime",
+            "start_iso": "2026-12-20T18:00:00+09:00",
+            "end_iso": null,
+            "timezone": "Asia/Seoul",
+            "precision": "minute",
+            "conflict_values": [],
+            "notes": null
+          },
+          "evidence_quote": "2026년 12월 20일 18:00까지",
+          "source_location": {
+            "locator_type": "page",
+            "page_number": 1,
+            "section_title": null,
+            "location_note": null,
+            "image_region": null
+          },
+          "review_required": false,
+          "review_reasons": [],
+          "review_note": null
+        }
+      ],
+      "required_documents": [
+        {
+          "item_id": "DOC-001",
+          "item_status": "present",
+          "source_value": "신청서 1부",
+          "normalized_value": {
+            "name": "신청서",
+            "requiredness": "required",
+            "condition": null,
+            "alternative_group_id": null,
+            "accepted_formats": [
+              "pdf"
+            ],
+            "preferred_format": "pdf",
+            "document_medium": [],
+            "issuer": null,
+            "recency_requirement": null
+          },
+          "evidence_quote": "신청서 1부",
+          "source_location": {
+            "locator_type": "page",
+            "page_number": 2,
+            "section_title": null,
+            "location_note": null,
+            "image_region": null
+          },
+          "review_required": false,
+          "review_reasons": [],
+          "review_note": null
+        },
+        {
+          "item_id": "DOC-002",
+          "item_status": "insufficient_evidence",
+          "source_value": "소득 증빙 서류(해당자)",
+          "normalized_value": null,
+          "evidence_quote": "소득 증빙 서류(해당자)",
+          "source_location": {
+            "locator_type": "page",
+            "page_number": 2,
+            "section_title": null,
+            "location_note": null,
+            "image_region": null
+          },
+          "review_required": true,
+          "review_reasons": [
+            "evidence_insufficient"
+          ],
+          "review_note": "어떤 서류인지 원문에서 확인이 필요합니다."
+        }
+      ],
+      "application_methods": [
+        {
+          "item_id": "MET-001",
+          "item_status": "present",
+          "source_value": "누리집에서 온라인 신청",
+          "normalized_value": {
+            "channel": "online",
+            "endpoint": "https://example.test/apply",
+            "actor": "신청자",
+            "prohibited_channels": [],
+            "notes": null
+          },
+          "evidence_quote": "누리집에서 온라인 신청",
+          "source_location": {
+            "locator_type": "page",
+            "page_number": 2,
+            "section_title": null,
+            "location_note": null,
+            "image_region": null
+          },
+          "review_required": false,
+          "review_reasons": [],
+          "review_note": null
+        }
+      ],
+      "required_actions": [
+        {
+          "item_id": "ACT-001",
+          "item_status": "present",
+          "source_value": "신청서를 작성해 제출",
+          "normalized_value": {
+            "action": "신청서 작성 및 제출",
+            "actor": "신청자",
+            "timing_relation": "during_application",
+            "due_date": {
+              "date_type": "exact_date",
+              "start_iso": "2026-12-20",
+              "end_iso": null,
+              "timezone": "Asia/Seoul",
+              "precision": "date",
+              "conflict_values": [],
+              "notes": null
+            },
+            "mandatory": true,
+            "condition": null,
+            "dependency_item_ids": [
+              "DOC-001"
+            ],
+            "notes": null
+          },
+          "evidence_quote": "신청서를 작성해 제출",
+          "source_location": {
+            "locator_type": "page",
+            "page_number": 2,
+            "section_title": null,
+            "location_note": null,
+            "image_region": null
+          },
+          "review_required": false,
+          "review_reasons": [],
+          "review_note": null
+        }
+      ]
+    }
+  },
+  "execution_metadata": {
+    "analysis_version": "mock-1",
+    "gemini_model_id": "mock",
+    "preprocessing_version": "mock-1",
+    "input_tokens": 1000,
+    "total_duration_ms": 1500,
+    "stage_durations": {
+      "input_validation": {
+        "status": "completed",
+        "duration_ms": 300
+      },
+      "parsing": {
+        "status": "completed",
+        "duration_ms": 300
+      },
+      "ocr": {
+        "status": "skipped",
+        "duration_ms": 0
+      },
+      "preprocessing": {
+        "status": "completed",
+        "duration_ms": 300
+      },
+      "inference": {
+        "status": "completed",
+        "duration_ms": 300
+      },
+      "output_validation": {
+        "status": "completed",
+        "duration_ms": 300
+      }
+    }
+  }
+}

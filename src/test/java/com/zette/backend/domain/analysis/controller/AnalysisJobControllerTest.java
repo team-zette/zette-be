@@ -7,16 +7,20 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.zette.backend.domain.analysis.dto.response.AnalysisJobListResponse;
 import com.zette.backend.domain.analysis.dto.response.CreateAnalysisJobResponse;
 import com.zette.backend.domain.analysis.entity.AnalysisJobStatus;
+import com.zette.backend.domain.analysis.exception.AnalysisErrorCode;
 import com.zette.backend.domain.analysis.service.AnalysisJobService;
 import com.zette.backend.domain.analysis.service.AnalysisUploadValidator;
 import com.zette.backend.global.exception.BusinessException;
 import com.zette.backend.global.exception.CommonErrorCode;
+import com.zette.backend.global.exception.ServiceBusyException;
+import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -47,7 +51,7 @@ class AnalysisJobControllerTest {
     @ParameterizedTest
     @ValueSource(strings = {"a.pdf", "a.hwp", "a.docx", "a.jpg", "a.jpeg", "a.png", "공고문.v2.PDF"})
     void supportedFileIsAccepted(String fileName) throws Exception {
-        when(analysisJobService.createJob(1L, fileName)).thenReturn(new CreateAnalysisJobResponse(
+        when(analysisJobService.createJob(eq(1L), any())).thenReturn(new CreateAnalysisJobResponse(
                 123L, AnalysisJobStatus.PROCESSING, fileName, OffsetDateTime.parse("2026-11-02T10:00:00+09:00")));
 
         mockMvc.perform(multipart(URL).file(file("file", fileName)))
@@ -98,6 +102,17 @@ class AnalysisJobControllerTest {
     @Test
     void tooLongFileNameIsRejected() throws Exception {
         expectUploadError(multipart(URL).file(file("file", "a".repeat(252) + ".pdf")), 400, "INVALID_REQUEST");
+    }
+
+    @Test
+    void busyServerReturns503WithRetryAfter() throws Exception {
+        when(analysisJobService.createJob(eq(1L), any()))
+                .thenThrow(new ServiceBusyException(AnalysisErrorCode.ANALYSIS_BUSY, Duration.ofSeconds(30)));
+
+        mockMvc.perform(multipart(URL).file(file("file", "a.pdf")))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(header().string("Retry-After", "30"))
+                .andExpect(jsonPath("$.code").value("ANALYSIS_BUSY"));
     }
 
     @Test

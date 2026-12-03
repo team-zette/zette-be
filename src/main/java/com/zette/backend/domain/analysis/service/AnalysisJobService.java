@@ -14,6 +14,8 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.multipart.MultipartFile;
 
 @Service
 public class AnalysisJobService {
@@ -22,22 +24,46 @@ public class AnalysisJobService {
     private static final Sort NEWEST_FIRST = Sort.by(Sort.Direction.DESC, "createdAt", "id");
 
     private final AnalysisJobRepository analysisJobRepository;
+    private final AnalysisFileStorage analysisFileStorage;
+    private final AnalysisExecutor analysisExecutor;
+    private final TransactionTemplate transactionTemplate;
 
-    public AnalysisJobService(AnalysisJobRepository analysisJobRepository) {
+    public AnalysisJobService(
+            AnalysisJobRepository analysisJobRepository,
+            AnalysisFileStorage analysisFileStorage,
+            AnalysisExecutor analysisExecutor,
+            TransactionTemplate transactionTemplate) {
         this.analysisJobRepository = analysisJobRepository;
+        this.analysisFileStorage = analysisFileStorage;
+        this.analysisExecutor = analysisExecutor;
+        this.transactionTemplate = transactionTemplate;
     }
 
     /**
-     * 검증을 통과한 문서의 분석 작업을 만든다.
-     *
-     * <p>TODO(AI 처리): 원본을 임시 저장하고 별도 스레드에서 AI를 호출한다. 파일 정리 경로가 함께 생기기 전까지는
-     * 원본을 저장하지 않으며, 작업은 {@code PROCESSING}으로 남는다.
+     * 검증을 통과한 문서의 분석 작업을 만들고 별도 스레드에서 분석을 시작한다.
+     * 혼잡하면 작업을 만들지 않고 {@code 503 ANALYSIS_BUSY}로 거절한다.
      */
-    @Transactional
-    public CreateAnalysisJobResponse createJob(Long userId, String fileName) {
+    public CreateAnalysisJobResponse createJob(Long userId, MultipartFile file) {
+        String fileName = file.getOriginalFilename();
         AnalysisFileType fileType = AnalysisFileType.fromFileName(fileName)
                 .orElseThrow(() -> new BusinessException(AnalysisErrorCode.UNSUPPORTED_FILE_TYPE));
-        AnalysisJob job = analysisJobRepository.save(AnalysisJob.accept(userId, fileName, fileType, Instant.now()));
+
+        analysisExecutor.reserve();
+        AnalysisJob job;
+        try {
+            job = transactionTemplate.execute(status -> {
+                AnalysisJob saved = analysisJobRepository.save(
+                        AnalysisJob.accept(userId, fileName, fileType, Instant.now()));
+                // 파일을 저장하지 못하면 작업도 함께 취소된다.
+                analysisFileStorage.save(saved.getId(), file);
+                return saved;
+            });
+        } catch (RuntimeException exception) {
+            analysisExecutor.release();
+            throw exception;
+        }
+        // 실행 스레드가 작업을 조회할 수 있도록 커밋한 뒤에 넘긴다.
+        analysisExecutor.submit(job.getId());
         return CreateAnalysisJobResponse.from(job);
     }
 

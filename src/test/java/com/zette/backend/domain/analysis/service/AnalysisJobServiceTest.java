@@ -2,32 +2,43 @@ package com.zette.backend.domain.analysis.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 
 import com.zette.backend.domain.analysis.dto.response.AnalysisJobListResponse;
 import com.zette.backend.domain.analysis.dto.response.AnalysisJobResponse;
 import com.zette.backend.domain.analysis.entity.AnalysisFailureCode;
 import com.zette.backend.domain.analysis.entity.AnalysisJobStatus;
 import com.zette.backend.domain.analysis.entity.ReuploadGuide;
+import com.zette.backend.domain.analysis.exception.AnalysisErrorCode;
 import com.zette.backend.global.exception.BusinessException;
 import com.zette.backend.global.exception.CommonErrorCode;
+import com.zette.backend.global.exception.ServiceBusyException;
 import jakarta.persistence.EntityManager;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.mockito.InOrder;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.annotation.Transactional;
 
 /** 로컬 MySQL로 실행하며, 만든 데이터는 테스트가 끝나면 롤백된다. */
 @ActiveProfiles("local")
-@SpringBootTest
+@SpringBootTest(properties = "zette.analysis.temp-dir=build/tmp/analysis-test")
 @Transactional
 class AnalysisJobServiceTest {
 
@@ -39,6 +50,12 @@ class AnalysisJobServiceTest {
 
     @Autowired
     private EntityManager entityManager;
+
+    @Autowired
+    private AnalysisFileStorage analysisFileStorage;
+
+    @MockitoBean
+    private AnalysisExecutor analysisExecutor;
 
     private Long ownerId;
     private Long otherUserId;
@@ -53,7 +70,7 @@ class AnalysisJobServiceTest {
     void createdJobIsStoredWithThreeMinuteDeadline() {
         Instant before = Instant.now();
 
-        Long jobId = analysisJobService.createJob(ownerId, "공고문.PNG").jobId();
+        Long jobId = analysisJobService.createJob(ownerId, file("공고문.PNG")).jobId();
 
         entityManager.flush();
         Map<String, Object> row = jdbcTemplate.queryForMap("SELECT * FROM analysis_jobs WHERE id = ?", jobId);
@@ -74,7 +91,7 @@ class AnalysisJobServiceTest {
 
     @Test
     void failedJobIncludesFailure() {
-        Long jobId = analysisJobService.createJob(ownerId, "a.pdf").jobId();
+        Long jobId = analysisJobService.createJob(ownerId, file("a.pdf")).jobId();
         entityManager.flush();
         jdbcTemplate.update(
                 """
@@ -97,7 +114,7 @@ class AnalysisJobServiceTest {
 
     @Test
     void otherUsersJobIsNotFound() {
-        Long jobId = analysisJobService.createJob(ownerId, "a.pdf").jobId();
+        Long jobId = analysisJobService.createJob(ownerId, file("a.pdf")).jobId();
 
         assertThat(analysisJobService.getJob(ownerId, jobId).failure()).isNull();
         assertThatThrownBy(() -> analysisJobService.getJob(otherUserId, jobId))
@@ -107,10 +124,10 @@ class AnalysisJobServiceTest {
 
     @Test
     void listReturnsOnlyOwnJobsNewestFirst() {
-        Long first = analysisJobService.createJob(ownerId, "1.pdf").jobId();
-        Long second = analysisJobService.createJob(ownerId, "2.pdf").jobId();
-        Long third = analysisJobService.createJob(ownerId, "3.pdf").jobId();
-        analysisJobService.createJob(otherUserId, "other.pdf");
+        Long first = analysisJobService.createJob(ownerId, file("1.pdf")).jobId();
+        Long second = analysisJobService.createJob(ownerId, file("2.pdf")).jobId();
+        Long third = analysisJobService.createJob(ownerId, file("3.pdf")).jobId();
+        analysisJobService.createJob(otherUserId, file("other.pdf"));
 
         AnalysisJobListResponse firstPage = analysisJobService.getJobs(ownerId, 0, 2);
         AnalysisJobListResponse secondPage = analysisJobService.getJobs(ownerId, 1, 2);
@@ -127,6 +144,49 @@ class AnalysisJobServiceTest {
         assertThatThrownBy(() -> analysisJobService.getJobs(ownerId, page, size))
                 .isInstanceOfSatisfying(BusinessException.class, exception ->
                         assertThat(exception.errorCode()).isEqualTo(CommonErrorCode.INVALID_REQUEST));
+    }
+
+    @Test
+    void acceptedFileIsStoredAndSubmitted() throws Exception {
+        Long jobId = analysisJobService.createJob(ownerId, file("a.pdf")).jobId();
+
+        assertThat(analysisFileStorage.pathOf(jobId)).hasContent("content");
+        InOrder inOrder = inOrder(analysisExecutor);
+        inOrder.verify(analysisExecutor).reserve();
+        inOrder.verify(analysisExecutor).submit(jobId);
+        verify(analysisExecutor, never()).release();
+    }
+
+    @Test
+    void busyServerDoesNotCreateJob() {
+        doThrow(new ServiceBusyException(AnalysisErrorCode.ANALYSIS_BUSY, Duration.ofSeconds(30)))
+                .when(analysisExecutor).reserve();
+
+        assertThatThrownBy(() -> analysisJobService.createJob(ownerId, file("a.pdf")))
+                .isInstanceOf(ServiceBusyException.class);
+
+        assertThat(analysisJobService.getJobs(ownerId, 0, 20).totalElements()).isZero();
+        verify(analysisExecutor, never()).submit(anyLong());
+    }
+
+    @Test
+    void slotIsReleasedWhenJobCannotBeCreated() {
+        long missingUserId = Long.MAX_VALUE;
+
+        assertThatThrownBy(() -> analysisJobService.createJob(missingUserId, file("a.pdf")))
+                .isInstanceOf(RuntimeException.class);
+
+        verify(analysisExecutor).release();
+        verify(analysisExecutor, never()).submit(anyLong());
+    }
+
+    @AfterEach
+    void deleteFiles() {
+        analysisFileStorage.deleteOlderThan(Instant.now().plusSeconds(60));
+    }
+
+    private MockMultipartFile file(String fileName) {
+        return new MockMultipartFile("file", fileName, null, "content".getBytes());
     }
 
     private Long insertUser() {

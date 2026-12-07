@@ -123,7 +123,8 @@ class AnalysisExecutionTest {
         assertThat(json("normalized_value", "$.dateType", "PERIOD")).isEqualTo("date_range");
         assertThat(json("normalized_value", "$.dueDate.startIso", "REQUIRED_ACTION")).isEqualTo("2026-12-20");
         assertThat(json("normalized_value", "$.dependencyItemIds[0]", "REQUIRED_ACTION")).isEqualTo("DOC-001");
-        assertThat(json("source_location", "$.locatorType", "PERIOD")).isEqualTo("page");
+        assertThat(json("source_location", "$.locatorType", "PERIOD")).isEqualTo("pdf_text");
+        assertThat(json("source_location", "$.paragraphIndex", "PERIOD")).isEqualTo("1");
         assertThat(count("analysis_items", "job_id = " + jobId + " AND JSON_TYPE(review_reasons) = 'ARRAY'"))
                 .isEqualTo(7);
     }

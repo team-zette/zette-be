@@ -122,6 +122,77 @@ public class AnalysisItem {
         return item;
     }
 
+    /**
+     * 사용자의 수정값과 제외 여부를 바꾼다. 확정된 항목이면 다시 확정해야 하는 상태로 바꾸고,
+     * 체크리스트·일정은 재확정 전까지 이전 확정값({@code confirmed_value})을 계속 쓴다.
+     *
+     * @param editedValue {@code { text, normalizedValue }} JSON. null이면 수정 취소
+     */
+    public void review(String editedValue, boolean excluded, Instant now) {
+        this.editedValue = editedValue;
+        this.excluded = excluded;
+        if (confirmationStatus == ConfirmationStatus.CONFIRMED) {
+            confirmationStatus = ConfirmationStatus.NEEDS_RECONFIRM;
+        }
+        this.updatedAt = now.truncatedTo(ChronoUnit.MICROS);
+    }
+
+    public Long getId() {
+        return id;
+    }
+
+    public AnalysisFieldType getFieldType() {
+        return fieldType;
+    }
+
+    public AnalysisItemStatus getItemStatus() {
+        return itemStatus;
+    }
+
+    public String getSourceValue() {
+        return sourceValue;
+    }
+
+    public String getNormalizedValue() {
+        return normalizedValue;
+    }
+
+    public String getEvidenceQuote() {
+        return evidenceQuote;
+    }
+
+    public String getSourceLocation() {
+        return sourceLocation;
+    }
+
+    public boolean isReviewRequired() {
+        return reviewRequired;
+    }
+
+    public String getReviewReasons() {
+        return reviewReasons;
+    }
+
+    public String getReviewNote() {
+        return reviewNote;
+    }
+
+    public String getEditedValue() {
+        return editedValue;
+    }
+
+    public boolean isExcluded() {
+        return excluded;
+    }
+
+    public ConfirmationStatus getConfirmationStatus() {
+        return confirmationStatus;
+    }
+
+    public Instant getConfirmedAt() {
+        return confirmedAt;
+    }
+
     /** AI 추출값. JSON 값은 저장할 문자열로 변환된 상태다. */
     public record Extracted(
             String aiItemId,

@@ -1,0 +1,235 @@
+package com.zette.backend.domain.checklist.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.zette.backend.domain.checklist.dto.response.ChecklistItemResponse;
+import com.zette.backend.domain.checklist.dto.response.ChecklistListResponse;
+import com.zette.backend.domain.checklist.dto.response.ChecklistResponse;
+import com.zette.backend.domain.checklist.entity.ChecklistSourceType;
+import com.zette.backend.domain.checklist.exception.ChecklistErrorCode;
+import com.zette.backend.domain.checklist.service.ChecklistService.ChecklistCreation;
+import com.zette.backend.global.exception.BusinessException;
+import com.zette.backend.global.exception.CommonErrorCode;
+import com.zette.backend.global.exception.ErrorCode;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.transaction.annotation.Transactional;
+
+/** 로컬 MySQL로 실행하며, 만든 데이터는 테스트가 끝나면 롤백된다. */
+@ActiveProfiles("local")
+@SpringBootTest
+@Transactional
+class ChecklistServiceTest {
+
+    @Autowired
+    private ChecklistService service;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
+    private long ownerId;
+    private long otherUserId;
+    private long jobId;
+
+    @BeforeEach
+    void setUp() {
+        ownerId = insertUser();
+        otherUserId = insertUser();
+        jobId = insertJob(ownerId, "notice.pdf");
+    }
+
+    @Test
+    void createUsesConfirmedDocumentsThenActions() {
+        long action = insertItem(jobId, "REQUIRED_ACTION", 1, "CONFIRMED", false, confirmed("신청서 제출"), "원문 할 일");
+        long secondDocument = insertItem(jobId, "REQUIRED_DOCUMENT", 2, "CONFIRMED", false, confirmed("통장 사본"), "원문");
+        long firstDocument = insertItem(jobId, "REQUIRED_DOCUMENT", 1, "CONFIRMED", false,
+                confirmed("주민등록등본 또는 가족관계증명서"), "원문");
+        insertItem(jobId, "REQUIRED_DOCUMENT", 3, "DRAFT", false, null, "확정 전");
+        insertItem(jobId, "REQUIRED_DOCUMENT", 4, "NEEDS_RECONFIRM", false, confirmed("재확정 필요"), "재확정 필요");
+        insertItem(jobId, "REQUIRED_DOCUMENT", 5, "CONFIRMED", true, confirmed("제외"), "제외");
+        insertItem(jobId, "PERIOD", 1, "CONFIRMED", false, confirmed("기간"), "기간");
+
+        ChecklistCreation creation = service.create(ownerId, jobId);
+
+        assertThat(creation.created()).isTrue();
+        ChecklistResponse checklist = creation.checklist();
+        assertThat(checklist.jobId()).isEqualTo(jobId);
+        assertThat(checklist.title()).isEqualTo("notice.pdf");
+        assertThat(checklist.createdAt().getOffset().getId()).isEqualTo("+09:00");
+        assertThat(checklist.items()).extracting(ChecklistItemResponse::sourceItemId)
+                .containsExactly(firstDocument, secondDocument, action);
+        assertThat(checklist.items()).extracting(ChecklistItemResponse::name)
+                .containsExactly("주민등록등본 또는 가족관계증명서", "통장 사본", "신청서 제출");
+        assertThat(checklist.items()).extracting(ChecklistItemResponse::sourceType).containsExactly(
+                ChecklistSourceType.REQUIRED_DOCUMENT, ChecklistSourceType.REQUIRED_DOCUMENT,
+                ChecklistSourceType.REQUIRED_ACTION);
+        assertThat(checklist.items()).noneMatch(ChecklistItemResponse::completed);
+        assertThat(jdbcTemplate.queryForList(
+                "SELECT sort_order FROM checklist_items WHERE checklist_id = ? ORDER BY sort_order", Integer.class,
+                checklist.checklistId())).containsExactly(1, 2, 3);
+    }
+
+    @Test
+    void secondCreateReturnsExistingChecklist() {
+        insertItem(jobId, "REQUIRED_DOCUMENT", 1, "CONFIRMED", false, confirmed("등본"), "원문");
+        ChecklistResponse first = service.create(ownerId, jobId).checklist();
+        insertItem(jobId, "REQUIRED_ACTION", 1, "CONFIRMED", false, confirmed("나중에 확정"), "원문");
+
+        ChecklistCreation second = service.create(ownerId, jobId);
+
+        assertThat(second.created()).isFalse();
+        assertThat(second.checklist().checklistId()).isEqualTo(first.checklistId());
+        assertThat(second.checklist().items()).hasSize(1);
+    }
+
+    @Test
+    void nameFallsBackToSourceValueAndIsCut() {
+        long noText = insertItem(jobId, "REQUIRED_DOCUMENT", 1, "CONFIRMED", false,
+                "{\"text\": null, \"normalizedValue\": null}", "  원문 서류  ");
+        long longName = insertItem(jobId, "REQUIRED_DOCUMENT", 2, "CONFIRMED", false,
+                confirmed("가".repeat(300)), "원문");
+        insertItem(jobId, "REQUIRED_DOCUMENT", 3, "CONFIRMED", false, confirmed(" "), null);
+
+        ChecklistResponse checklist = service.create(ownerId, jobId).checklist();
+
+        assertThat(checklist.items()).extracting(ChecklistItemResponse::sourceItemId).containsExactly(noText, longName);
+        assertThat(checklist.items().get(0).name()).isEqualTo("원문 서류");
+        assertThat(checklist.items().get(1).name()).isEqualTo("가".repeat(255));
+    }
+
+    @Test
+    void jobWithoutConfirmedItemsReturns409() {
+        insertItem(jobId, "REQUIRED_DOCUMENT", 1, "DRAFT", false, null, "등본");
+
+        assertError(() -> service.create(ownerId, jobId), ChecklistErrorCode.NO_CONFIRMED_ITEMS);
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM checklists WHERE job_id = ?", Long.class, jobId)).isZero();
+    }
+
+    @Test
+    void otherUsersJobIsNotFound() {
+        insertItem(jobId, "REQUIRED_DOCUMENT", 1, "CONFIRMED", false, confirmed("등본"), "원문");
+
+        assertError(() -> service.create(otherUserId, jobId), CommonErrorCode.NOT_FOUND);
+        assertError(() -> service.create(ownerId, Long.MAX_VALUE), CommonErrorCode.NOT_FOUND);
+    }
+
+    @Test
+    void detailHidesDeletedItemsAndChecksOwner() {
+        insertItem(jobId, "REQUIRED_DOCUMENT", 1, "CONFIRMED", false, confirmed("등본"), "원문");
+        insertItem(jobId, "REQUIRED_DOCUMENT", 2, "CONFIRMED", false, confirmed("통장"), "원문");
+        ChecklistResponse created = service.create(ownerId, jobId).checklist();
+        jdbcTemplate.update("UPDATE checklist_items SET deleted_at = CURRENT_TIMESTAMP(6) WHERE id = ?",
+                created.items().getFirst().itemId());
+
+        ChecklistResponse detail = service.getChecklist(ownerId, created.checklistId());
+
+        assertThat(detail.items()).extracting(ChecklistItemResponse::name).containsExactly("통장");
+        assertError(() -> service.getChecklist(otherUserId, created.checklistId()), CommonErrorCode.NOT_FOUND);
+    }
+
+    @Test
+    void listCountsItemsNewestFirst() {
+        insertItem(jobId, "REQUIRED_DOCUMENT", 1, "CONFIRMED", false, confirmed("등본"), "원문");
+        insertItem(jobId, "REQUIRED_DOCUMENT", 2, "CONFIRMED", false, confirmed("통장"), "원문");
+        insertItem(jobId, "REQUIRED_ACTION", 1, "CONFIRMED", false, confirmed("제출"), "원문");
+        ChecklistResponse older = service.create(ownerId, jobId).checklist();
+        jdbcTemplate.update("UPDATE checklists SET created_at = created_at - INTERVAL 1 HOUR WHERE id = ?",
+                older.checklistId());
+        jdbcTemplate.update("UPDATE checklist_items SET completed = TRUE WHERE id = ?", older.items().get(0).itemId());
+        jdbcTemplate.update("UPDATE checklist_items SET completed = TRUE, deleted_at = CURRENT_TIMESTAMP(6) WHERE id = ?",
+                older.items().get(1).itemId());
+        long newerJob = insertJob(ownerId, "second.pdf");
+        insertItem(newerJob, "REQUIRED_ACTION", 1, "CONFIRMED", false, confirmed("방문"), "원문");
+        ChecklistResponse newer = service.create(ownerId, newerJob).checklist();
+        long otherJob = insertJob(otherUserId, "other.pdf");
+        insertItem(otherJob, "REQUIRED_ACTION", 1, "CONFIRMED", false, confirmed("남의 것"), "원문");
+        service.create(otherUserId, otherJob);
+
+        ChecklistListResponse list = service.getChecklists(ownerId, 0, 20);
+
+        assertThat(list.totalElements()).isEqualTo(2);
+        assertThat(list.items()).extracting(ChecklistListResponse.Item::checklistId)
+                .containsExactly(newer.checklistId(), older.checklistId());
+        ChecklistListResponse.Item olderItem = list.items().get(1);
+        assertThat(olderItem.title()).isEqualTo("notice.pdf");
+        assertThat(olderItem.totalCount()).isEqualTo(2);
+        assertThat(olderItem.completedCount()).isEqualTo(1);
+
+        ChecklistListResponse secondPage = service.getChecklists(ownerId, 1, 1);
+        assertThat(secondPage.items()).extracting(ChecklistListResponse.Item::checklistId)
+                .containsExactly(older.checklistId());
+    }
+
+    @Test
+    void checklistWithAllItemsDeletedHasZeroCounts() {
+        insertItem(jobId, "REQUIRED_DOCUMENT", 1, "CONFIRMED", false, confirmed("등본"), "원문");
+        ChecklistResponse created = service.create(ownerId, jobId).checklist();
+        jdbcTemplate.update("UPDATE checklist_items SET deleted_at = CURRENT_TIMESTAMP(6) WHERE checklist_id = ?",
+                created.checklistId());
+
+        ChecklistListResponse.Item item = service.getChecklists(ownerId, 0, 20).items().getFirst();
+
+        assertThat(item.totalCount()).isZero();
+        assertThat(item.completedCount()).isZero();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"-1,20", "0,0", "0,101", "2147483647,100"})
+    void invalidPageIsRejected(int page, int size) {
+        assertError(() -> service.getChecklists(ownerId, page, size), CommonErrorCode.INVALID_REQUEST);
+    }
+
+    private void assertError(Runnable call, ErrorCode errorCode) {
+        assertThatThrownBy(call::run).isInstanceOfSatisfying(BusinessException.class, exception ->
+                assertThat(exception.errorCode()).isEqualTo(errorCode));
+    }
+
+    private String confirmed(String text) {
+        return "{\"text\": \"" + text + "\", \"normalizedValue\": null}";
+    }
+
+    private long insertUser() {
+        jdbcTemplate.update(
+                """
+                INSERT INTO users (role, status, created_at, updated_at)
+                VALUES ('USER', 'ACTIVE', CURRENT_TIMESTAMP(6), CURRENT_TIMESTAMP(6))
+                """);
+        return jdbcTemplate.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
+    }
+
+    private long insertJob(long userId, String fileName) {
+        jdbcTemplate.update(
+                """
+                INSERT INTO analysis_jobs (user_id, file_name, file_type, status, created_at, deadline_at, completed_at)
+                VALUES (?, ?, 'PDF', 'SUCCEEDED', CURRENT_TIMESTAMP(6), CURRENT_TIMESTAMP(6) + INTERVAL 3 MINUTE,
+                        CURRENT_TIMESTAMP(6))
+                """,
+                userId, fileName);
+        return jdbcTemplate.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
+    }
+
+    private long insertItem(long jobId, String fieldType, int sortOrder, String confirmationStatus, boolean excluded,
+            String confirmedValue, String sourceValue) {
+        jdbcTemplate.update(
+                """
+                INSERT INTO analysis_items (
+                    job_id, field_type, ai_item_id, sort_order, item_status, source_value, normalized_value,
+                    evidence_quote, source_location, review_required, review_reasons, review_note,
+                    excluded, confirmation_status, confirmed_value, confirmed_at, created_at, updated_at
+                ) VALUES (?, ?, 'AI-1', ?, 'PRESENT', ?, NULL, '근거', JSON_OBJECT('locatorType', 'pdf_text'),
+                    FALSE, JSON_ARRAY(), NULL, ?, ?, CAST(? AS JSON),
+                    IF(? = 'CONFIRMED', CURRENT_TIMESTAMP(6), NULL), CURRENT_TIMESTAMP(6), CURRENT_TIMESTAMP(6))
+                """,
+                jobId, fieldType, sortOrder, sourceValue, excluded, confirmationStatus, confirmedValue,
+                confirmationStatus);
+        return jdbcTemplate.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
+    }
+}

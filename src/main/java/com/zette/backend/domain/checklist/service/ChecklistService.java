@@ -1,0 +1,146 @@
+package com.zette.backend.domain.checklist.service;
+
+import com.zette.backend.domain.checklist.dto.response.ChecklistItemResponse;
+import com.zette.backend.domain.checklist.dto.response.ChecklistListResponse;
+import com.zette.backend.domain.checklist.dto.response.ChecklistResponse;
+import com.zette.backend.domain.checklist.entity.Checklist;
+import com.zette.backend.domain.checklist.entity.ChecklistItem;
+import com.zette.backend.domain.checklist.exception.ChecklistErrorCode;
+import com.zette.backend.domain.checklist.repository.ChecklistItemCounts;
+import com.zette.backend.domain.checklist.repository.ChecklistItemRepository;
+import com.zette.backend.domain.checklist.repository.ChecklistRepository;
+import com.zette.backend.domain.checklist.repository.ChecklistSourceRepository;
+import com.zette.backend.domain.checklist.repository.ChecklistSourceRepository.SourceItem;
+import com.zette.backend.global.exception.BusinessException;
+import com.zette.backend.global.exception.CommonErrorCode;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+public class ChecklistService {
+
+    private static final int MAX_PAGE_SIZE = 100;
+    private static final int MAX_NAME_LENGTH = 255;
+    private static final Sort NEWEST_FIRST = Sort.by(Sort.Direction.DESC, "createdAt", "id");
+
+    private final ChecklistRepository checklistRepository;
+    private final ChecklistItemRepository checklistItemRepository;
+    private final ChecklistSourceRepository sourceRepository;
+
+    public ChecklistService(
+            ChecklistRepository checklistRepository,
+            ChecklistItemRepository checklistItemRepository,
+            ChecklistSourceRepository sourceRepository) {
+        this.checklistRepository = checklistRepository;
+        this.checklistItemRepository = checklistItemRepository;
+        this.sourceRepository = sourceRepository;
+    }
+
+    /**
+     * 확정한 서류·할 일 항목으로 체크리스트를 만든다. 이미 있으면 새로 확정한 항목이 있어도 그대로 돌려준다.
+     */
+    @Transactional
+    public ChecklistCreation create(Long userId, long jobId) {
+        String fileName = sourceRepository.lockOwnedJob(userId, jobId)
+                .orElseThrow(() -> new BusinessException(CommonErrorCode.NOT_FOUND, "분석 작업을 찾을 수 없습니다."));
+        var existing = checklistRepository.findByJobId(jobId);
+        if (existing.isPresent()) {
+            return new ChecklistCreation(toResponse(existing.get()), false);
+        }
+
+        List<NamedSource> sources = new ArrayList<>();
+        for (SourceItem item : sourceRepository.findConfirmedItems(jobId)) {
+            String name = nameOf(item);
+            if (name != null) {
+                sources.add(new NamedSource(item.id(), name));
+            }
+        }
+        if (sources.isEmpty()) {
+            throw new BusinessException(ChecklistErrorCode.NO_CONFIRMED_ITEMS);
+        }
+
+        Instant now = Instant.now();
+        Checklist checklist = checklistRepository.save(Checklist.create(userId, jobId, fileName, now));
+        List<ChecklistItem> items = new ArrayList<>();
+        for (int index = 0; index < sources.size(); index++) {
+            NamedSource source = sources.get(index);
+            items.add(ChecklistItem.create(checklist.getId(), source.itemId(), source.name(), index + 1, now));
+        }
+        checklistItemRepository.saveAll(items);
+        checklistItemRepository.flush();
+        return new ChecklistCreation(toResponse(checklist), true);
+    }
+
+    @Transactional(readOnly = true)
+    public ChecklistResponse getChecklist(Long userId, long checklistId) {
+        Checklist checklist = checklistRepository.findByIdAndUserId(checklistId, userId)
+                .orElseThrow(() -> new BusinessException(CommonErrorCode.NOT_FOUND, "체크리스트를 찾을 수 없습니다."));
+        return toResponse(checklist);
+    }
+
+    @Transactional(readOnly = true)
+    public ChecklistListResponse getChecklists(Long userId, int page, int size) {
+        // 마지막 조건은 조회 시작 위치(page * size)가 int 범위를 넘는 요청을 막는다.
+        if (page < 0 || size < 1 || size > MAX_PAGE_SIZE || (long) page * size > Integer.MAX_VALUE) {
+            throw new BusinessException(CommonErrorCode.INVALID_REQUEST);
+        }
+        Page<Checklist> checklists = checklistRepository.findByUserId(userId, PageRequest.of(page, size, NEWEST_FIRST));
+        Map<Long, ChecklistItemCounts> counts = checklists.isEmpty()
+                ? Map.of()
+                : checklistItemRepository.countByChecklistIds(checklists.map(Checklist::getId).toList()).stream()
+                        .collect(Collectors.toMap(ChecklistItemCounts::checklistId, Function.identity()));
+        List<ChecklistListResponse.Item> items = checklists.stream()
+                .map(checklist -> {
+                    ChecklistItemCounts count = counts.get(checklist.getId());
+                    return ChecklistListResponse.Item.of(
+                            checklist,
+                            count == null ? 0 : count.totalCount(),
+                            count == null ? 0 : count.completedCount());
+                })
+                .toList();
+        return new ChecklistListResponse(items, page, size, checklists.getTotalElements());
+    }
+
+    private ChecklistResponse toResponse(Checklist checklist) {
+        return ChecklistResponse.of(
+                checklist,
+                checklistItemRepository.findViewsByChecklistId(checklist.getId()).stream()
+                        .map(ChecklistItemResponse::from)
+                        .toList());
+    }
+
+    /** 확정값의 text, 없으면 AI 원문. 둘 다 비어 있으면 만들지 않는다. 255자를 넘으면 자른다. */
+    private static String nameOf(SourceItem item) {
+        String name = firstNonBlank(item.confirmedText(), item.sourceValue());
+        if (name == null) {
+            return null;
+        }
+        if (name.codePointCount(0, name.length()) <= MAX_NAME_LENGTH) {
+            return name;
+        }
+        return name.substring(0, name.offsetByCodePoints(0, MAX_NAME_LENGTH));
+    }
+
+    private static String firstNonBlank(String first, String second) {
+        if (first != null && !first.isBlank()) {
+            return first.strip();
+        }
+        return second != null && !second.isBlank() ? second.strip() : null;
+    }
+
+    private record NamedSource(long itemId, String name) {
+    }
+
+    /** @param created 이번 요청으로 새로 만들었으면 true */
+    public record ChecklistCreation(ChecklistResponse checklist, boolean created) {
+    }
+}

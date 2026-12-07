@@ -1,0 +1,139 @@
+package com.zette.backend.domain.checklist.controller;
+
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.zette.backend.domain.checklist.dto.response.ChecklistItemResponse;
+import com.zette.backend.domain.checklist.dto.response.ChecklistListResponse;
+import com.zette.backend.domain.checklist.dto.response.ChecklistResponse;
+import com.zette.backend.domain.checklist.entity.ChecklistSourceType;
+import com.zette.backend.domain.checklist.exception.ChecklistErrorCode;
+import com.zette.backend.domain.checklist.service.ChecklistService;
+import com.zette.backend.domain.checklist.service.ChecklistService.ChecklistCreation;
+import com.zette.backend.global.exception.BusinessException;
+import com.zette.backend.global.exception.CommonErrorCode;
+import java.time.OffsetDateTime;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+
+@ActiveProfiles("local")
+@WebMvcTest(ChecklistController.class)
+class ChecklistControllerTest {
+
+    private static final String URL = "/api/checklists";
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @MockitoBean
+    private ChecklistService checklistService;
+
+    @Test
+    void newChecklistReturns201() throws Exception {
+        when(checklistService.create(1L, 123L)).thenReturn(new ChecklistCreation(checklist(), true));
+
+        mockMvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON).content("{\"jobId\": 123}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.checklistId").value(5))
+                .andExpect(jsonPath("$.jobId").value(123))
+                .andExpect(jsonPath("$.title").value("notice.pdf"))
+                .andExpect(jsonPath("$.items[0].itemId").value(21))
+                .andExpect(jsonPath("$.items[0].sourceItemId").value(12))
+                .andExpect(jsonPath("$.items[0].sourceType").value("REQUIRED_DOCUMENT"))
+                .andExpect(jsonPath("$.items[0].name").value("주민등록등본"))
+                .andExpect(jsonPath("$.items[0].completed").value(false))
+                .andExpect(jsonPath("$.createdAt").value("2026-11-02T10:05:00+09:00"));
+    }
+
+    @Test
+    void existingChecklistReturns200() throws Exception {
+        when(checklistService.create(1L, 123L)).thenReturn(new ChecklistCreation(checklist(), false));
+
+        mockMvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON).content("{\"jobId\": 123}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.checklistId").value(5));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"{}", "{\"jobId\": null}", "{\"jobId\": 0}", "{\"jobId\": \"abc\"}", "not json"})
+    void invalidCreateRequestReturns400(String body) throws Exception {
+        mockMvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+        verifyNoInteractions(checklistService);
+    }
+
+    @Test
+    void noConfirmedItemsReturns409() throws Exception {
+        when(checklistService.create(1L, 123L))
+                .thenThrow(new BusinessException(ChecklistErrorCode.NO_CONFIRMED_ITEMS));
+
+        mockMvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON).content("{\"jobId\": 123}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("NO_CONFIRMED_ITEMS"))
+                .andExpect(jsonPath("$.message").value("체크리스트로 만들 확정 항목이 없습니다."));
+    }
+
+    @Test
+    void listUsesDefaultPage() throws Exception {
+        when(checklistService.getChecklists(1L, 0, 20)).thenReturn(new ChecklistListResponse(
+                List.of(new ChecklistListResponse.Item(
+                        5L, 123L, "notice.pdf", 5, 2, OffsetDateTime.parse("2026-11-02T10:05:00+09:00"))),
+                0, 20, 1));
+
+        mockMvc.perform(get(URL))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].totalCount").value(5))
+                .andExpect(jsonPath("$.items[0].completedCount").value(2))
+                .andExpect(jsonPath("$.size").value(20))
+                .andExpect(jsonPath("$.totalElements").value(1));
+
+        verify(checklistService).getChecklists(1L, 0, 20);
+    }
+
+    @Test
+    void detailReturnsChecklist() throws Exception {
+        when(checklistService.getChecklist(1L, 5L)).thenReturn(checklist());
+
+        mockMvc.perform(get(URL + "/5"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].name").value("주민등록등본"));
+    }
+
+    @Test
+    void missingChecklistReturns404() throws Exception {
+        when(checklistService.getChecklist(1L, 5L)).thenThrow(new BusinessException(CommonErrorCode.NOT_FOUND));
+
+        mockMvc.perform(get(URL + "/5"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("NOT_FOUND"));
+    }
+
+    @Test
+    void invalidChecklistIdReturns400() throws Exception {
+        mockMvc.perform(get(URL + "/abc"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+    }
+
+    private ChecklistResponse checklist() {
+        return new ChecklistResponse(
+                5L, 123L, "notice.pdf",
+                List.of(new ChecklistItemResponse(21L, 12L, ChecklistSourceType.REQUIRED_DOCUMENT, "주민등록등본", false)),
+                OffsetDateTime.parse("2026-11-02T10:05:00+09:00"));
+    }
+}

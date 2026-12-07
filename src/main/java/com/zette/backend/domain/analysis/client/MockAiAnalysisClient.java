@@ -97,6 +97,9 @@ public class MockAiAnalysisClient implements AiAnalysisClient {
 
     private void waitFor(Duration delay, Instant deadline) {
         Duration remaining = Duration.between(Instant.now(), deadline);
+        if (remaining.isNegative() || remaining.isZero()) {
+            throw new AiIntegrationException(AiIntegrationErrorCode.CALL_TIMEOUT);
+        }
         boolean exceedsDeadline = delay.compareTo(remaining) > 0;
         try {
             Thread.sleep(exceedsDeadline ? remaining : delay);

@@ -41,8 +41,13 @@ class MockAiAnalysisClientTest {
         assertThatThrownBy(() -> analyze("mock-no-response.pdf", Duration.ofMillis(100)))
                 .isInstanceOfSatisfying(AiIntegrationException.class, exception ->
                         assertThat(exception.errorCode()).isEqualTo(AiIntegrationErrorCode.CALL_TIMEOUT));
-        assertThatThrownBy(() -> analyze("mock-slow.pdf", Duration.ofMillis(-100)))
-                .isInstanceOf(AiIntegrationException.class);
+    }
+
+    @Test
+    void deadlineAlreadyPassedIsTimeout() {
+        assertThatThrownBy(() -> analyze("notice.pdf", Duration.ofMillis(-100)))
+                .isInstanceOfSatisfying(AiIntegrationException.class, exception ->
+                        assertThat(exception.errorCode()).isEqualTo(AiIntegrationErrorCode.CALL_TIMEOUT));
     }
 
     @Test

@@ -1,5 +1,6 @@
 package com.zette.backend.global.exception;
 
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -27,6 +28,13 @@ public class GlobalExceptionHandler {
         ErrorCode errorCode = exception.errorCode();
         return ResponseEntity.status(errorCode.status())
                 .body(new ErrorResponse(errorCode.code(), exception.getMessage()));
+    }
+
+    @ExceptionHandler(ServiceBusyException.class)
+    public ResponseEntity<ErrorResponse> handleServiceBusyException(ServiceBusyException exception) {
+        return ResponseEntity.status(exception.errorCode().status())
+                .header(HttpHeaders.RETRY_AFTER, String.valueOf(exception.retryAfter().toSeconds()))
+                .body(ErrorResponse.of(exception.errorCode()));
     }
 
     @ExceptionHandler({

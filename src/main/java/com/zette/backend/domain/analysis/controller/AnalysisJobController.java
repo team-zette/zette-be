@@ -37,8 +37,7 @@ public class AnalysisJobController implements AnalysisJobControllerDocs {
             @LoginUser Long userId,
             MultipartHttpServletRequest request) {
         MultipartFile file = analysisUploadValidator.validate(request);
-        return ResponseEntity.accepted()
-                .body(analysisJobService.createJob(userId, file.getOriginalFilename()));
+        return ResponseEntity.accepted().body(analysisJobService.createJob(userId, file));
     }
 
     @GetMapping

@@ -11,7 +11,8 @@ public enum AnalysisErrorCode implements ErrorCode {
     FILE_REQUIRED(HttpStatus.BAD_REQUEST, "업로드할 파일을 선택해 주세요."),
     MULTIPLE_FILES_NOT_ALLOWED(HttpStatus.BAD_REQUEST, "파일은 1개만 업로드할 수 있습니다."),
     FILENAME_REQUIRED(HttpStatus.BAD_REQUEST, "파일 이름을 확인해 주세요."),
-    UNSUPPORTED_FILE_TYPE(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "PDF, HWP, DOCX, JPG, PNG 파일만 업로드할 수 있습니다.");
+    UNSUPPORTED_FILE_TYPE(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "PDF, HWP, DOCX, JPG, PNG 파일만 업로드할 수 있습니다."),
+    ANALYSIS_BUSY(HttpStatus.SERVICE_UNAVAILABLE, "분석 요청이 많습니다. 잠시 후 다시 시도해 주세요.");
 
     private final HttpStatus status;
     private final String message;

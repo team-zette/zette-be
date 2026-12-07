@@ -85,12 +85,46 @@ public class AnalysisJob {
         return job;
     }
 
+    public boolean isProcessing() {
+        return status == AnalysisJobStatus.PROCESSING;
+    }
+
+    public boolean isExpired(Instant now) {
+        return !now.isBefore(deadlineAt);
+    }
+
+    public void succeed(Instant now) {
+        complete(AnalysisJobStatus.SUCCEEDED, now);
+    }
+
+    public void fail(AnalysisFailureCode failureCode, ReuploadGuide reuploadGuide, Instant now) {
+        this.failureCode = failureCode;
+        this.reuploadGuide = reuploadGuide;
+        complete(
+                failureCode == AnalysisFailureCode.ANALYSIS_TIMED_OUT
+                        ? AnalysisJobStatus.TIMED_OUT
+                        : AnalysisJobStatus.FAILED,
+                now);
+    }
+
+    private void complete(AnalysisJobStatus finalStatus, Instant now) {
+        if (!isProcessing()) {
+            throw new IllegalStateException("이미 종료된 분석 작업입니다. jobId=" + id);
+        }
+        this.status = finalStatus;
+        this.completedAt = now.truncatedTo(ChronoUnit.MICROS);
+    }
+
     public Long getId() {
         return id;
     }
 
     public String getFileName() {
         return fileName;
+    }
+
+    public AnalysisFileType getFileType() {
+        return fileType;
     }
 
     public AnalysisJobStatus getStatus() {
@@ -107,6 +141,10 @@ public class AnalysisJob {
 
     public Instant getCreatedAt() {
         return createdAt;
+    }
+
+    public Instant getDeadlineAt() {
+        return deadlineAt;
     }
 
     public Instant getCompletedAt() {

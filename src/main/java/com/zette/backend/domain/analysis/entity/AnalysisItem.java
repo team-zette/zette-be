@@ -141,6 +141,10 @@ public class AnalysisItem {
         return id;
     }
 
+    public Long getJobId() {
+        return jobId;
+    }
+
     public AnalysisFieldType getFieldType() {
         return fieldType;
     }

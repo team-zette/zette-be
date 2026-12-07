@@ -3,6 +3,7 @@ package com.zette.backend.domain.analysis.controller.docs;
 import com.zette.backend.domain.analysis.dto.response.AnalysisJobListResponse;
 import com.zette.backend.domain.analysis.dto.response.AnalysisJobResponse;
 import com.zette.backend.domain.analysis.dto.response.CreateAnalysisJobResponse;
+import com.zette.backend.domain.analysis.service.AnalysisJobListFilter;
 import com.zette.backend.global.exception.ErrorResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -62,7 +63,13 @@ public interface AnalysisJobControllerDocs {
             @Parameter(hidden = true) Long userId,
             @Parameter(hidden = true) MultipartHttpServletRequest request);
 
-    @Operation(operationId = "getAnalysisJobs", summary = "내 분석 목록", description = "최근에 접수한 작업부터 조회합니다.")
+    @Operation(
+            operationId = "getAnalysisJobs",
+            summary = "내 문서 목록",
+            description = """
+                    확정 전 문서를 마감이 가까운 순으로 먼저 보여 주고, 나머지는 최근에 접수한 순으로 보여 줍니다.
+                    마감은 일정이 있으면 일정 마감(deadlineConfirmed: true), 없으면 AI가 찾은 최종 마감 항목 값\
+                    (deadlineConfirmed: false)입니다. counts는 검색어에 맞는 문서의 상태별 개수이며 상태 필터와 관계없이 셉니다.""")
     @ApiResponse(
             responseCode = "200",
             description = "목록 조회 완료",
@@ -77,6 +84,9 @@ public interface AnalysisJobControllerDocs {
             content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     AnalysisJobListResponse getAnalysisJobs(
             @Parameter(hidden = true) Long userId,
+            @Parameter(description = "상태 필터. ALL, PROCESSING(분석 중), FAILED(분석 실패), UNCONFIRMED(확정 전), CONFIRMED(확정됨)")
+            AnalysisJobListFilter filter,
+            @Parameter(description = "파일명 검색어 (대소문자 무시, 100자 이하)") String keyword,
             @Parameter(description = "페이지 번호 (0부터)") int page,
             @Parameter(description = "페이지 크기 (1~100)") int size);
 

@@ -15,6 +15,9 @@ import com.zette.backend.domain.analysis.dto.response.AnalysisJobListResponse;
 import com.zette.backend.domain.analysis.dto.response.CreateAnalysisJobResponse;
 import com.zette.backend.domain.analysis.entity.AnalysisJobStatus;
 import com.zette.backend.domain.analysis.exception.AnalysisErrorCode;
+import com.zette.backend.domain.analysis.dto.response.AnalysisJobListResponse.Counts;
+import com.zette.backend.domain.analysis.service.AnalysisJobListFilter;
+import com.zette.backend.domain.analysis.service.AnalysisJobListService;
 import com.zette.backend.domain.analysis.service.AnalysisJobService;
 import com.zette.backend.domain.analysis.service.AnalysisUploadValidator;
 import com.zette.backend.global.exception.BusinessException;
@@ -47,6 +50,9 @@ class AnalysisJobControllerTest {
 
     @MockitoBean
     private AnalysisJobService analysisJobService;
+
+    @MockitoBean
+    private AnalysisJobListService analysisJobListService;
 
     @ParameterizedTest
     @ValueSource(strings = {"a.pdf", "a.hwp", "a.docx", "a.jpg", "a.jpeg", "a.png", "공고문.v2.PDF"})
@@ -116,15 +122,37 @@ class AnalysisJobControllerTest {
     }
 
     @Test
-    void listUsesDefaultPage() throws Exception {
-        when(analysisJobService.getJobs(1L, 0, 20)).thenReturn(new AnalysisJobListResponse(List.of(), 0, 20, 0));
+    void listUsesDefaultParameters() throws Exception {
+        when(analysisJobListService.getJobs(1L, AnalysisJobListFilter.ALL, null, 0, 20))
+                .thenReturn(new AnalysisJobListResponse(List.of(), 0, 20, 0, new Counts(0, 0, 0, 0, 0)));
 
         mockMvc.perform(get(URL))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.items").isArray())
-                .andExpect(jsonPath("$.size").value(20));
+                .andExpect(jsonPath("$.size").value(20))
+                .andExpect(jsonPath("$.counts.unconfirmed").value(0));
 
-        verify(analysisJobService).getJobs(1L, 0, 20);
+        verify(analysisJobListService).getJobs(1L, AnalysisJobListFilter.ALL, null, 0, 20);
+    }
+
+    @Test
+    void listPassesFilterAndKeyword() throws Exception {
+        when(analysisJobListService.getJobs(1L, AnalysisJobListFilter.UNCONFIRMED, "월세", 1, 10))
+                .thenReturn(new AnalysisJobListResponse(List.of(), 1, 10, 0, new Counts(0, 0, 0, 0, 0)));
+
+        mockMvc.perform(get(URL).param("filter", "UNCONFIRMED").param("keyword", "월세")
+                        .param("page", "1").param("size", "10"))
+                .andExpect(status().isOk());
+
+        verify(analysisJobListService).getJobs(1L, AnalysisJobListFilter.UNCONFIRMED, "월세", 1, 10);
+    }
+
+    @Test
+    void unknownFilterReturns400() throws Exception {
+        mockMvc.perform(get(URL).param("filter", "DONE"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+        verifyNoInteractions(analysisJobListService);
     }
 
     @Test

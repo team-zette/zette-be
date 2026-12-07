@@ -8,7 +8,6 @@ import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
-import com.zette.backend.domain.analysis.dto.response.AnalysisJobListResponse;
 import com.zette.backend.domain.analysis.dto.response.AnalysisJobResponse;
 import com.zette.backend.domain.analysis.entity.AnalysisFailureCode;
 import com.zette.backend.domain.analysis.entity.AnalysisJobStatus;
@@ -25,8 +24,6 @@ import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.InOrder;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -123,30 +120,6 @@ class AnalysisJobServiceTest {
     }
 
     @Test
-    void listReturnsOnlyOwnJobsNewestFirst() {
-        Long first = analysisJobService.createJob(ownerId, file("1.pdf")).jobId();
-        Long second = analysisJobService.createJob(ownerId, file("2.pdf")).jobId();
-        Long third = analysisJobService.createJob(ownerId, file("3.pdf")).jobId();
-        analysisJobService.createJob(otherUserId, file("other.pdf"));
-
-        AnalysisJobListResponse firstPage = analysisJobService.getJobs(ownerId, 0, 2);
-        AnalysisJobListResponse secondPage = analysisJobService.getJobs(ownerId, 1, 2);
-
-        assertThat(firstPage.items()).extracting(AnalysisJobListResponse.Item::jobId).containsExactly(third, second);
-        assertThat(firstPage.totalElements()).isEqualTo(3);
-        assertThat(secondPage.items()).extracting(AnalysisJobListResponse.Item::jobId).containsExactly(first);
-        assertThat(secondPage.page()).isEqualTo(1);
-    }
-
-    @ParameterizedTest
-    @CsvSource({"-1,20", "0,0", "0,101", "2147483647,100"})
-    void invalidPageIsRejected(int page, int size) {
-        assertThatThrownBy(() -> analysisJobService.getJobs(ownerId, page, size))
-                .isInstanceOfSatisfying(BusinessException.class, exception ->
-                        assertThat(exception.errorCode()).isEqualTo(CommonErrorCode.INVALID_REQUEST));
-    }
-
-    @Test
     void acceptedFileIsStoredAndSubmitted() throws Exception {
         Long jobId = analysisJobService.createJob(ownerId, file("a.pdf")).jobId();
 
@@ -165,7 +138,8 @@ class AnalysisJobServiceTest {
         assertThatThrownBy(() -> analysisJobService.createJob(ownerId, file("a.pdf")))
                 .isInstanceOf(ServiceBusyException.class);
 
-        assertThat(analysisJobService.getJobs(ownerId, 0, 20).totalElements()).isZero();
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM analysis_jobs WHERE user_id = ?", Long.class, ownerId)).isZero();
         verify(analysisExecutor, never()).submit(anyLong());
     }
 

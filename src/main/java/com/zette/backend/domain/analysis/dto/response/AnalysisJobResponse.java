@@ -10,7 +10,8 @@ public record AnalysisJobResponse(
         @Schema(description = "작업 상태", example = "PROCESSING") AnalysisJobStatus status,
         @Schema(description = "원본 파일명", example = "sample-notice.pdf") String fileName,
         @Schema(description = "접수 시각", example = "2026-11-02T10:00:00+09:00") OffsetDateTime createdAt,
-        @Schema(description = "종료 시각. 처리 중이면 null", nullable = true) OffsetDateTime completedAt,
+        @Schema(description = "종료 시각. 처리 중이면 null", nullable = true, example = "2026-11-02T10:01:12+09:00")
+        OffsetDateTime completedAt,
         @Schema(description = "실패 정보. 실패·시간초과가 아니면 null", nullable = true) AnalysisFailureResponse failure) {
 
     public static AnalysisJobResponse from(AnalysisJob job) {

@@ -69,7 +69,7 @@ public class AnalysisResultService {
         JsonNode requestedEditedValue = request.editedValueSent() ? toEditedValue(request.getEditedValue()) : null;
         Boolean requestedExcluded = request.excludedSent() ? toExcluded(request.getExcluded()) : null;
 
-        AnalysisItem item = itemRepository.findByIdAndOwnerId(itemId, userId)
+        AnalysisItem item = itemRepository.findByIdAndOwnerIdForUpdate(itemId, userId)
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.NOT_FOUND, "분석 항목을 찾을 수 없습니다."));
 
         JsonNode currentEditedValue = readJson(item.getEditedValue());

@@ -1,5 +1,6 @@
 package com.zette.backend.domain.checklist.service;
 
+import com.zette.backend.domain.checklist.dto.request.UpdateChecklistItemRequest;
 import com.zette.backend.domain.checklist.dto.response.ChecklistItemResponse;
 import com.zette.backend.domain.checklist.dto.response.ChecklistListResponse;
 import com.zette.backend.domain.checklist.dto.response.ChecklistResponse;
@@ -24,6 +25,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.JsonNode;
 
 @Service
 public class ChecklistService {
@@ -108,6 +110,60 @@ public class ChecklistService {
                 })
                 .toList();
         return new ChecklistListResponse(items, page, size, checklists.getTotalElements());
+    }
+
+    /** 보낸 값만 바꾼다. 값이 같으면 저장하지 않는다. */
+    @Transactional
+    public ChecklistItemResponse updateItem(Long userId, long itemId, UpdateChecklistItemRequest request) {
+        if (!request.nameSent() && !request.completedSent()) {
+            throw invalidRequest("변경할 name 또는 completed를 보내 주세요.");
+        }
+        String name = request.nameSent() ? parseName(request.getName()) : null;
+        Boolean completed = request.completedSent() ? parseCompleted(request.getCompleted()) : null;
+
+        ChecklistItem item = findOwnedItemForUpdate(userId, itemId);
+        item.update(name, completed, Instant.now());
+        checklistItemRepository.flush();
+        return checklistItemRepository.findViewById(item.getId())
+                .map(ChecklistItemResponse::from)
+                .orElseThrow(ChecklistService::notFoundItem);
+    }
+
+    /** 행은 남기고 삭제 시각만 기록한다. 이미 삭제한 항목은 찾을 수 없는 것으로 본다. */
+    @Transactional
+    public void deleteItem(Long userId, long itemId) {
+        findOwnedItemForUpdate(userId, itemId).delete(Instant.now());
+    }
+
+    private ChecklistItem findOwnedItemForUpdate(Long userId, long itemId) {
+        return checklistItemRepository.findActiveByIdAndOwnerIdForUpdate(itemId, userId)
+                .orElseThrow(ChecklistService::notFoundItem);
+    }
+
+    private static String parseName(JsonNode value) {
+        if (value == null || !value.isString() || value.asString().isBlank()) {
+            throw invalidRequest("name은 1자 이상 255자 이하의 문자열이어야 합니다.");
+        }
+        String name = value.asString().strip();
+        if (name.codePointCount(0, name.length()) > MAX_NAME_LENGTH) {
+            throw invalidRequest("name은 1자 이상 255자 이하의 문자열이어야 합니다.");
+        }
+        return name;
+    }
+
+    private static boolean parseCompleted(JsonNode value) {
+        if (value == null || !value.isBoolean()) {
+            throw invalidRequest("completed는 true 또는 false여야 합니다.");
+        }
+        return value.booleanValue();
+    }
+
+    private static BusinessException invalidRequest(String message) {
+        return new BusinessException(CommonErrorCode.INVALID_REQUEST, message);
+    }
+
+    private static BusinessException notFoundItem() {
+        return new BusinessException(CommonErrorCode.NOT_FOUND, "체크리스트 항목을 찾을 수 없습니다.");
     }
 
     private ChecklistResponse toResponse(Checklist checklist) {

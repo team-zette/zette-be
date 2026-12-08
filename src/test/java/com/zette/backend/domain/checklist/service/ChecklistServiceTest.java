@@ -3,6 +3,7 @@ package com.zette.backend.domain.checklist.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.zette.backend.domain.checklist.dto.request.UpdateChecklistItemRequest;
 import com.zette.backend.domain.checklist.dto.response.ChecklistItemResponse;
 import com.zette.backend.domain.checklist.dto.response.ChecklistListResponse;
 import com.zette.backend.domain.checklist.dto.response.ChecklistResponse;
@@ -12,15 +13,18 @@ import com.zette.backend.domain.checklist.service.ChecklistService.ChecklistCrea
 import com.zette.backend.global.exception.BusinessException;
 import com.zette.backend.global.exception.CommonErrorCode;
 import com.zette.backend.global.exception.ErrorCode;
+import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.json.JsonMapper;
 
 /** 로컬 MySQL로 실행하며, 만든 데이터는 테스트가 끝나면 롤백된다. */
 @ActiveProfiles("local")
@@ -33,6 +37,12 @@ class ChecklistServiceTest {
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private EntityManager entityManager;
+
+    @Autowired
+    private JsonMapper jsonMapper;
 
     private long ownerId;
     private long otherUserId;
@@ -185,6 +195,108 @@ class ChecklistServiceTest {
     @CsvSource({"-1,20", "0,0", "0,101", "2147483647,100"})
     void invalidPageIsRejected(int page, int size) {
         assertError(() -> service.getChecklists(ownerId, page, size), CommonErrorCode.INVALID_REQUEST);
+    }
+
+    @Test
+    void updateChangesOnlySentValues() {
+        long itemId = createdItemId();
+
+        ChecklistItemResponse renamed = service.updateItem(ownerId, itemId, request("{\"name\": \"  등본 1부  \"}"));
+        assertThat(renamed.name()).isEqualTo("등본 1부");
+        assertThat(renamed.completed()).isFalse();
+        assertThat(renamed.sourceType()).isEqualTo(ChecklistSourceType.REQUIRED_DOCUMENT);
+
+        ChecklistItemResponse completed = service.updateItem(ownerId, itemId, request("{\"completed\": true}"));
+        assertThat(completed.name()).isEqualTo("등본 1부");
+        assertThat(completed.completed()).isTrue();
+
+        ChecklistItemResponse both = service.updateItem(ownerId, itemId,
+                request("{\"name\": \"등본\", \"completed\": false}"));
+        assertThat(both.name()).isEqualTo("등본");
+        assertThat(both.completed()).isFalse();
+    }
+
+    @Test
+    void sameValueDoesNotChangeUpdatedAt() {
+        long itemId = createdItemId();
+        jdbcTemplate.update("UPDATE checklist_items SET updated_at = '2026-01-01 00:00:00' WHERE id = ?", itemId);
+        entityManager.clear();
+
+        service.updateItem(ownerId, itemId, request("{\"name\": \"등본\", \"completed\": false}"));
+        entityManager.flush();
+
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT updated_at FROM checklist_items WHERE id = ?", String.class, itemId))
+                .startsWith("2026-01-01 00:00:00");
+    }
+
+    @Test
+    void nameMayBe255Characters() {
+        long itemId = createdItemId();
+
+        assertThat(service.updateItem(ownerId, itemId, request("{\"name\": \"" + "가".repeat(255) + "\"}")).name())
+                .hasSize(255);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "{}", "{\"name\": null}", "{\"name\": \"  \"}", "{\"name\": 1}", "{\"completed\": null}",
+            "{\"completed\": \"true\"}", "{\"completed\": 1}", "{\"name\": \"등본\", \"completed\": \"yes\"}"})
+    void invalidUpdateIsRejected(String json) {
+        long itemId = createdItemId();
+
+        assertError(() -> service.updateItem(ownerId, itemId, request(json)), CommonErrorCode.INVALID_REQUEST);
+    }
+
+    @Test
+    void tooLongNameIsRejected() {
+        long itemId = createdItemId();
+
+        assertError(() -> service.updateItem(ownerId, itemId, request("{\"name\": \"" + "가".repeat(256) + "\"}")),
+                CommonErrorCode.INVALID_REQUEST);
+    }
+
+    @Test
+    void otherUsersItemIsNotFound() {
+        long itemId = createdItemId();
+
+        assertError(() -> service.updateItem(otherUserId, itemId, request("{\"completed\": true}")),
+                CommonErrorCode.NOT_FOUND);
+        assertError(() -> service.deleteItem(otherUserId, itemId), CommonErrorCode.NOT_FOUND);
+        assertError(() -> service.updateItem(ownerId, Long.MAX_VALUE, request("{\"completed\": true}")),
+                CommonErrorCode.NOT_FOUND);
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT deleted_at IS NULL FROM checklist_items WHERE id = ?", Boolean.class, itemId)).isTrue();
+    }
+
+    @Test
+    void deleteHidesItemAndCannotBeRepeated() {
+        insertItem(jobId, "REQUIRED_DOCUMENT", 1, "CONFIRMED", false, confirmed("등본"), "원문");
+        insertItem(jobId, "REQUIRED_ACTION", 1, "CONFIRMED", false, confirmed("제출"), "원문");
+        ChecklistResponse checklist = service.create(ownerId, jobId).checklist();
+        long deleted = checklist.items().getFirst().itemId();
+
+        service.deleteItem(ownerId, deleted);
+        entityManager.flush();
+
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT deleted_at IS NOT NULL FROM checklist_items WHERE id = ?", Boolean.class, deleted)).isTrue();
+        assertThat(service.getChecklist(ownerId, checklist.checklistId()).items())
+                .extracting(ChecklistItemResponse::name).containsExactly("제출");
+        assertThat(service.getChecklists(ownerId, 0, 20).items().getFirst().totalCount()).isEqualTo(1);
+        assertError(() -> service.deleteItem(ownerId, deleted), CommonErrorCode.NOT_FOUND);
+        assertError(() -> service.updateItem(ownerId, deleted, request("{\"completed\": true}")),
+                CommonErrorCode.NOT_FOUND);
+        assertThat(service.create(ownerId, jobId).checklist().items()).hasSize(1);
+    }
+
+    private long createdItemId() {
+        insertItem(jobId, "REQUIRED_DOCUMENT", 1, "CONFIRMED", false, confirmed("등본"), "원문");
+        return service.create(ownerId, jobId).checklist().items().getFirst().itemId();
+    }
+
+    private UpdateChecklistItemRequest request(String json) {
+        return jsonMapper.readValue(json, UpdateChecklistItemRequest.class);
     }
 
     private void assertError(Runnable call, ErrorCode errorCode) {

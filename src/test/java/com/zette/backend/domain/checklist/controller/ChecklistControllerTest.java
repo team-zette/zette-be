@@ -1,14 +1,20 @@
 package com.zette.backend.domain.checklist.controller;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.zette.backend.domain.checklist.dto.request.UpdateChecklistItemRequest;
 import com.zette.backend.domain.checklist.dto.response.ChecklistItemResponse;
 import com.zette.backend.domain.checklist.dto.response.ChecklistListResponse;
 import com.zette.backend.domain.checklist.dto.response.ChecklistResponse;
@@ -21,6 +27,7 @@ import com.zette.backend.global.exception.CommonErrorCode;
 import java.time.OffsetDateTime;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -126,6 +133,71 @@ class ChecklistControllerTest {
     @Test
     void invalidChecklistIdReturns400() throws Exception {
         mockMvc.perform(get(URL + "/abc"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+    }
+
+    @Test
+    void updateItemReturnsChangedItem() throws Exception {
+        when(checklistService.updateItem(eq(1L), eq(21L), any())).thenReturn(
+                new ChecklistItemResponse(21L, 12L, ChecklistSourceType.REQUIRED_DOCUMENT, "주민등록등본 1부", true));
+
+        mockMvc.perform(patch("/api/checklist-items/21").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\": \"주민등록등본 1부\", \"completed\": true}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.itemId").value(21))
+                .andExpect(jsonPath("$.name").value("주민등록등본 1부"))
+                .andExpect(jsonPath("$.completed").value(true));
+
+        ArgumentCaptor<UpdateChecklistItemRequest> captor = ArgumentCaptor.forClass(UpdateChecklistItemRequest.class);
+        verify(checklistService).updateItem(eq(1L), eq(21L), captor.capture());
+        assertThat(captor.getValue().nameSent()).isTrue();
+        assertThat(captor.getValue().completedSent()).isTrue();
+    }
+
+    @Test
+    void updateOnlyCompletedMarksNameAsNotSent() throws Exception {
+        when(checklistService.updateItem(eq(1L), eq(21L), any())).thenReturn(
+                new ChecklistItemResponse(21L, 12L, ChecklistSourceType.REQUIRED_DOCUMENT, "주민등록등본", true));
+
+        mockMvc.perform(patch("/api/checklist-items/21").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"completed\": true}"))
+                .andExpect(status().isOk());
+
+        ArgumentCaptor<UpdateChecklistItemRequest> captor = ArgumentCaptor.forClass(UpdateChecklistItemRequest.class);
+        verify(checklistService).updateItem(eq(1L), eq(21L), captor.capture());
+        assertThat(captor.getValue().nameSent()).isFalse();
+        assertThat(captor.getValue().completedSent()).isTrue();
+    }
+
+    @Test
+    void invalidUpdateBodyReturns400() throws Exception {
+        mockMvc.perform(patch("/api/checklist-items/21").contentType(MediaType.APPLICATION_JSON).content("not json"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+        verifyNoInteractions(checklistService);
+    }
+
+    @Test
+    void deleteItemReturns204() throws Exception {
+        mockMvc.perform(delete("/api/checklist-items/21"))
+                .andExpect(status().isNoContent());
+
+        verify(checklistService).deleteItem(1L, 21L);
+    }
+
+    @Test
+    void deletingMissingItemReturns404() throws Exception {
+        doThrow(new BusinessException(CommonErrorCode.NOT_FOUND)).when(checklistService).deleteItem(1L, 21L);
+
+        mockMvc.perform(delete("/api/checklist-items/21"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("NOT_FOUND"));
+    }
+
+    @Test
+    void invalidItemIdReturns400() throws Exception {
+        mockMvc.perform(delete("/api/checklist-items/abc"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
     }

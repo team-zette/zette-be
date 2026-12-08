@@ -17,7 +17,7 @@
 
 2026년 11월 3일자 프론트↔백엔드 API 명세 P0 v2의 협의 범위입니다.
 
-- **인증** — Google 로그인과 세션, 로그아웃, 내 정보 조회
+- **인증 기반** — Google OAuth 로그인과 JDBC 세션 인증 환경
 - **문서 분석** — 파일 한 개 업로드, 작업 상태와 추출 결과 조회
 - **결과 검토** — 추출값과 원문 위치 확인, 항목 수정·제외·확정
 - **체크리스트·일정** — 확정한 제출 서류와 할 일로 체크리스트를 만들고 기간·마감일을 일정으로 관리
@@ -61,6 +61,41 @@ curl -fsS http://localhost:8080/actuator/health
 애플리케이션을 `local` 프로필로 실행한 뒤 [Swagger UI](http://localhost:8080/swagger-ui.html)에서 백엔드가 노출하는 프론트 API의 요청·응답을 확인하고 호출할 수 있습니다. OpenAPI JSON은 `http://localhost:8080/v3/api-docs`에서 제공합니다.
 
 Swagger UI와 OpenAPI 문서는 `local` 프로필에서만 활성화됩니다. 내부 AI 분석 API는 Swagger 문서에 포함하지 않습니다.
+
+### 4. Google OAuth 로컬 테스트
+
+`.env`에 Google Cloud Console에서 발급한 값을 입력합니다. 실제 비밀값은 커밋하지 않습니다.
+
+```dotenv
+GOOGLE_CLIENT_ID=발급받은-client-id
+GOOGLE_CLIENT_SECRET=발급받은-client-secret
+FRONTEND_URL=프론트엔드-origin
+SESSION_COOKIE_SECURE=false
+```
+
+Google Cloud Console의 승인된 redirect URI에는 다음 주소를 등록해야 합니다.
+
+```text
+http://localhost:8080/login/oauth2/code/google
+```
+
+로컬 서버를 실행한 뒤 브라우저 주소창에서 로그인 시작 경로로 이동합니다.
+
+```text
+http://localhost:8080/api/auth/google
+```
+
+로그인 성공 시 Spring Session JDBC에 세션이 저장되고, 로그인 시각부터 8시간이 지나면 요청이 있더라도 세션이 만료됩니다. 로그인 후 같은 브라우저에서 Swagger UI를 열면 세션 쿠키가 전송되므로 보호 API의 GET 요청을 확인할 수 있습니다.
+
+상태를 변경하는 POST·PATCH·DELETE 요청은 CSRF 보호 대상입니다. 브라우저 클라이언트는 `XSRF-TOKEN` 쿠키 값을 `X-XSRF-TOKEN` 요청 헤더로 전달해야 합니다. 로컬 HTTP에서는 `SESSION_COOKIE_SECURE=false`를 사용하고, HTTPS 배포 환경에서는 `true`로 설정합니다.
+
+인증 환경과 전체 회귀 테스트는 다음 명령으로 확인합니다.
+
+```bash
+SPRING_PROFILES_ACTIVE=local ./gradlew test
+```
+
+로그아웃·내 정보·계정 삭제 API는 후속 인증 API 작업 범위입니다.
 
 작업을 마치면 `docker compose stop db`로 MySQL을 멈출 수 있습니다. 로컬 DB 데이터는 볼륨에 보관됩니다.
 

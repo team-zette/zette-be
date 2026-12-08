@@ -19,6 +19,7 @@ import com.zette.backend.domain.schedule.dto.response.CreateSchedulesResponse;
 import com.zette.backend.domain.schedule.dto.response.ScheduleResponse;
 import com.zette.backend.domain.schedule.exception.ScheduleErrorCode;
 import com.zette.backend.domain.schedule.service.ScheduleService;
+import com.zette.backend.support.MockMvcTestSecurityConfig;
 import com.zette.backend.global.exception.BusinessException;
 import com.zette.backend.global.exception.CommonErrorCode;
 import java.util.List;
@@ -26,6 +27,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.boot.security.oauth2.client.autoconfigure.servlet.OAuth2ClientWebSecurityAutoConfiguration;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
@@ -34,6 +36,7 @@ import org.springframework.test.web.servlet.MockMvc;
 
 @ActiveProfiles("local")
 @WebMvcTest(ScheduleController.class)
+@Import(MockMvcTestSecurityConfig.class)
 @ImportAutoConfiguration(exclude = OAuth2ClientWebSecurityAutoConfiguration.class)
 class ScheduleControllerTest {
 

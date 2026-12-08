@@ -41,4 +41,11 @@ public class OAuthLoginService {
         oauthAccountRepository.save(OAuthAccount.link(user.getId(), OAuthProvider.GOOGLE, providerUserId, now));
         return user;
     }
+
+    @Transactional(readOnly = true)
+    public Long findGoogleUserId(String providerUserId) {
+        return oauthAccountRepository.findByProviderAndProviderUserId(OAuthProvider.GOOGLE, providerUserId)
+                .map(OAuthAccount::getUserId)
+                .orElseThrow(() -> new IllegalStateException("Google OAuth 계정의 사용자를 찾을 수 없습니다."));
+    }
 }

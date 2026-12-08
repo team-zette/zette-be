@@ -1,5 +1,6 @@
 package com.zette.backend.global.security;
 
+import com.zette.backend.domain.auth.service.OAuthLoginService;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -19,14 +20,17 @@ public class SecurityConfig {
     private final ApiAuthenticationEntryPoint apiAuthenticationEntryPoint;
     private final GoogleOidcUserService googleOidcUserService;
     private final AbsoluteSessionExpiryFilter absoluteSessionExpiryFilter;
+    private final OAuthLoginService oauthLoginService;
 
     public SecurityConfig(
             ApiAuthenticationEntryPoint apiAuthenticationEntryPoint,
             GoogleOidcUserService googleOidcUserService,
-            AbsoluteSessionExpiryFilter absoluteSessionExpiryFilter) {
+            AbsoluteSessionExpiryFilter absoluteSessionExpiryFilter,
+            OAuthLoginService oauthLoginService) {
         this.apiAuthenticationEntryPoint = apiAuthenticationEntryPoint;
         this.googleOidcUserService = googleOidcUserService;
         this.absoluteSessionExpiryFilter = absoluteSessionExpiryFilter;
+        this.oauthLoginService = oauthLoginService;
     }
 
     private static final String GOOGLE_AUTHORIZATION_PATH = "/api/auth/google";
@@ -52,7 +56,7 @@ public class SecurityConfig {
                 .oauth2Login(oauth2 -> oauth2
                         .userInfoEndpoint(userInfo -> userInfo.oidcUserService(googleOidcUserService))
                         .successHandler(new SessionAuthenticationSuccessHandler(
-                                new SavedRequestAwareAuthenticationSuccessHandler()))
+                                new SavedRequestAwareAuthenticationSuccessHandler(), oauthLoginService))
                         .failureHandler(new SimpleUrlAuthenticationFailureHandler(
                                 "/login?error=GOOGLE_AUTH_FAILED")))
                 .exceptionHandling(exceptionHandling -> exceptionHandling

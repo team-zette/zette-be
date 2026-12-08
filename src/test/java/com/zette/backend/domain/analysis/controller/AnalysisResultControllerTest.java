@@ -20,6 +20,7 @@ import com.zette.backend.domain.analysis.entity.AnalysisItemStatus;
 import com.zette.backend.domain.analysis.entity.ConfirmationStatus;
 import com.zette.backend.domain.analysis.exception.AnalysisErrorCode;
 import com.zette.backend.domain.analysis.service.AnalysisResultService;
+import com.zette.backend.support.MockMvcTestSecurityConfig;
 import com.zette.backend.global.exception.BusinessException;
 import java.util.List;
 import java.util.Map;
@@ -28,6 +29,7 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.boot.security.oauth2.client.autoconfigure.servlet.OAuth2ClientWebSecurityAutoConfiguration;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
@@ -37,6 +39,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 @ActiveProfiles("local")
 @WebMvcTest(AnalysisResultController.class)
+@Import(MockMvcTestSecurityConfig.class)
 @ImportAutoConfiguration(exclude = OAuth2ClientWebSecurityAutoConfiguration.class)
 class AnalysisResultControllerTest {
 

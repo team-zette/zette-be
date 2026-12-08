@@ -77,7 +77,8 @@ public interface AnalysisResultControllerDocs {
             summary = "항목 확정",
             description = """
                     선택한 항목만 확정합니다. 현재 값(수정값이 있으면 수정값, 없으면 AI 값)을 확정값으로 저장하며, \
-                    체크리스트·일정은 이 값으로 만듭니다. 이미 확정한 항목은 그대로 두고 결과에 포함합니다.
+                    체크리스트·일정은 이 값으로 만듭니다. 제외한 항목은 "제외로 확정"되며 확정값이 비고 체크리스트·일정에서 \
+                    빠집니다. 이미 확정한 항목은 그대로 두고 결과에 포함합니다.
                     하나라도 확정할 수 없으면 아무것도 확정하지 않습니다. 반영 대기 변경은 아직 없어 pendingChangeCount는 0입니다.""")
     @ApiResponse(
             responseCode = "200",
@@ -98,7 +99,7 @@ public interface AnalysisResultControllerDocs {
     @ApiResponse(
             responseCode = "409",
             description = """
-                    RESULT_NOT_READY (분석 중이거나 실패한 작업), ITEM_EXCLUDED (제외한 항목 포함), \
+                    RESULT_NOT_READY (분석 중이거나 실패한 작업), \
                     ITEM_HAS_NO_VALUE (문서에서 찾지 못한 항목을 값 입력 없이 확정)""",
             content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     ConfirmAnalysisItemsResponse confirmAnalysisItems(

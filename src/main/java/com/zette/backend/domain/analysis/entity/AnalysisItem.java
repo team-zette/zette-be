@@ -139,7 +139,7 @@ public class AnalysisItem {
 
     /**
      * 현재 값({@code { text, normalizedValue }})을 확정값으로 저장한다. 체크리스트·일정은 이 값을 쓴다.
-     * 이미 확정한 항목이면 아무것도 바꾸지 않는다.
+     * 제외한 항목은 "제외로 확정"하며 확정값은 {@code null}이다. 이미 확정한 항목이면 아무것도 바꾸지 않는다.
      */
     public void confirm(String confirmedValue, Instant now) {
         if (confirmationStatus == ConfirmationStatus.CONFIRMED) {

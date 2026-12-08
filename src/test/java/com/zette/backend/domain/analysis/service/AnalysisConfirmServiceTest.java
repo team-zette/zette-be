@@ -131,11 +131,41 @@ class AnalysisConfirmServiceTest {
     }
 
     @Test
-    void excludedItemStopsWholeRequest() {
+    void excludedItemIsConfirmedWithoutValue() {
         long ok = insertItem(jobId, "REQUIRED_DOCUMENT", "PRESENT", "등본", null, null, false, "DRAFT");
         long excluded = insertItem(jobId, "REQUIRED_DOCUMENT", "PRESENT", "통장", null, null, true, "DRAFT");
+        long excludedWithoutValue = insertItem(jobId, "FINAL_DEADLINE", "NOT_FOUND", null, null, null, true, "DRAFT");
 
-        assertError(() -> service.confirm(ownerId, jobId, List.of(ok, excluded)), AnalysisErrorCode.ITEM_EXCLUDED);
+        ConfirmAnalysisItemsResponse response =
+                service.confirm(ownerId, jobId, List.of(ok, excluded, excludedWithoutValue));
+
+        assertThat(response.confirmedItemIds()).containsExactly(ok, excluded, excludedWithoutValue);
+        assertThat(row(excluded)).containsEntry("confirmation_status", "CONFIRMED").containsEntry("confirmed_value", null);
+        assertThat(row(excludedWithoutValue)).containsEntry("confirmation_status", "CONFIRMED");
+        assertThat(checklistService.create(ownerId, jobId).checklist().items())
+                .extracting(ChecklistItemResponse::name).containsExactly("등본");
+    }
+
+    @Test
+    void confirmedItemExcludedLaterIsReconfirmedWithoutValue() {
+        long itemId = insertItem(jobId, "REQUIRED_DOCUMENT", "PRESENT", "등본", null, null, false, "DRAFT");
+        service.confirm(ownerId, jobId, List.of(itemId));
+        entityManager.flush();
+        jdbcTemplate.update(
+                "UPDATE analysis_items SET excluded = TRUE, confirmation_status = 'NEEDS_RECONFIRM' WHERE id = ?", itemId);
+        entityManager.clear();
+
+        service.confirm(ownerId, jobId, List.of(itemId));
+
+        assertThat(row(itemId)).containsEntry("confirmation_status", "CONFIRMED").containsEntry("confirmed_value", null);
+    }
+
+    @Test
+    void errorStopsWholeRequest() {
+        long ok = insertItem(jobId, "REQUIRED_DOCUMENT", "PRESENT", "등본", null, null, false, "DRAFT");
+        long noValue = insertItem(jobId, "FINAL_DEADLINE", "NOT_FOUND", null, null, null, false, "DRAFT");
+
+        assertError(() -> service.confirm(ownerId, jobId, List.of(ok, noValue)), AnalysisErrorCode.ITEM_HAS_NO_VALUE);
         entityManager.flush();
         assertThat(row(ok)).containsEntry("confirmation_status", "DRAFT");
     }

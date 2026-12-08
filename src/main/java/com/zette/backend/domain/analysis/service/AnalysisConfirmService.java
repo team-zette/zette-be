@@ -24,7 +24,8 @@ import tools.jackson.databind.node.ObjectNode;
  * 선택한 분석 항목을 확정한다. 확정값은 {@code { text, normalizedValue }} 모양이며 일정 생성({@code ScheduleService})과
  * 체크리스트 생성이 이 모양을 읽는다.
  *
- * <p>기존 체크리스트·일정에 반영하는 "반영 대기 변경"은 아직 없어, {@code pendingChangeCount}는 항상 0이다.
+ * <p>제외한 항목도 확정할 수 있다. 이때는 "제외로 확정"되어 확정값이 비고, 체크리스트·일정 생성에서 빠진다.
+ * 기존 체크리스트·일정에 반영하는 "반영 대기 변경"은 아직 없어, {@code pendingChangeCount}는 항상 0이다.
  */
 @Service
 public class AnalysisConfirmService {
@@ -59,17 +60,16 @@ public class AnalysisConfirmService {
             throw new BusinessException(CommonErrorCode.INVALID_REQUEST, "이 문서의 항목이 아닌 ID가 있습니다.");
         }
         for (AnalysisItem item : items) {
-            if (item.isExcluded()) {
-                throw new BusinessException(AnalysisErrorCode.ITEM_EXCLUDED);
-            }
-            if (item.getEditedValue() == null && NO_VALUE_STATUSES.contains(item.getItemStatus())) {
+            if (!item.isExcluded()
+                    && item.getEditedValue() == null
+                    && NO_VALUE_STATUSES.contains(item.getItemStatus())) {
                 throw new BusinessException(AnalysisErrorCode.ITEM_HAS_NO_VALUE);
             }
         }
 
         Instant now = Instant.now();
         for (AnalysisItem item : items) {
-            item.confirm(currentValue(item), now);
+            item.confirm(item.isExcluded() ? null : currentValue(item), now);
         }
         return new ConfirmAnalysisItemsResponse(List.copyOf(requestedIds), 0);
     }

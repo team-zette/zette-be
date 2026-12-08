@@ -140,7 +140,7 @@ class AnalysisResultControllerTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"ITEM_EXCLUDED", "ITEM_HAS_NO_VALUE", "RESULT_NOT_READY"})
+    @ValueSource(strings = {"ITEM_HAS_NO_VALUE", "RESULT_NOT_READY"})
     void confirmConflictReturns409(String code) throws Exception {
         when(analysisConfirmService.confirm(1L, 123L, List.of(11L)))
                 .thenThrow(new BusinessException(AnalysisErrorCode.valueOf(code)));

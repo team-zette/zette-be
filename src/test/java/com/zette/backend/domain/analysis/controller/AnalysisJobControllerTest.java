@@ -30,7 +30,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.boot.security.oauth2.client.autoconfigure.servlet.OAuth2ClientWebSecurityAutoConfiguration;
 import org.springframework.context.annotation.Import;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.ActiveProfiles;
@@ -40,6 +42,7 @@ import org.springframework.test.web.servlet.request.AbstractMockHttpServletReque
 
 @ActiveProfiles("local")
 @WebMvcTest(AnalysisJobController.class)
+@ImportAutoConfiguration(exclude = OAuth2ClientWebSecurityAutoConfiguration.class)
 @Import(AnalysisUploadValidator.class)
 class AnalysisJobControllerTest {
 

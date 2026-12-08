@@ -70,7 +70,7 @@
 | 우선순위 | 메서드 | 경로 | 기능 | 인증 | 노션 명세 상태 |
 |---|---|---|---|---|---|
 | P0 | GET | `/api/auth/google` | Google 로그인 시작 | 불필요 | 초안 |
-| P0 | GET | `/api/auth/google/callback` | Google 로그인 완료 처리 | 불필요 | 초안 |
+| P0 | GET | `/login/oauth2/code/google` | Google 로그인 완료 처리 | 불필요 | 초안 |
 | P0 | POST | `/api/auth/logout` | 로그아웃 | 필요 | 초안 |
 | P0 | GET | `/api/me` | 내 정보와 세션 확인 | 필요 | 초안 |
 | P0 | DELETE | `/api/me` | 계정 및 전체 데이터 삭제 | 필요 | 협의 필요 |
@@ -82,7 +82,7 @@
 - 처리: OAuth `state`를 만들어 보관한 뒤 Google로 이동.
 - 응답: `302` → Google 인증 화면.
 
-### GET /api/auth/google/callback — Google 로그인 완료 처리
+### GET /login/oauth2/code/google — Google 로그인 완료 처리
 - Google이 호출하는 주소.
 
 | 결과 | 처리 |

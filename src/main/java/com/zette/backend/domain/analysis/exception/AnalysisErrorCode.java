@@ -13,7 +13,9 @@ public enum AnalysisErrorCode implements ErrorCode {
     FILENAME_REQUIRED(HttpStatus.BAD_REQUEST, "파일 이름을 확인해 주세요."),
     UNSUPPORTED_FILE_TYPE(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "PDF, HWP, DOCX, JPG, PNG 파일만 업로드할 수 있습니다."),
     ANALYSIS_BUSY(HttpStatus.SERVICE_UNAVAILABLE, "분석 요청이 많습니다. 잠시 후 다시 시도해 주세요."),
-    RESULT_NOT_READY(HttpStatus.CONFLICT, "분석이 완료된 문서만 결과를 볼 수 있습니다.");
+    RESULT_NOT_READY(HttpStatus.CONFLICT, "분석이 완료된 문서만 결과를 볼 수 있습니다."),
+    ITEM_EXCLUDED(HttpStatus.CONFLICT, "제외한 항목은 확정할 수 없습니다. 제외를 취소한 뒤 확정해 주세요."),
+    ITEM_HAS_NO_VALUE(HttpStatus.CONFLICT, "문서에서 찾지 못한 항목은 값을 입력한 뒤 확정해 주세요.");
 
     private final HttpStatus status;
     private final String message;

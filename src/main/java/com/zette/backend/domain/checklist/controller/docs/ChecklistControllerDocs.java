@@ -1,6 +1,8 @@
 package com.zette.backend.domain.checklist.controller.docs;
 
 import com.zette.backend.domain.checklist.dto.request.CreateChecklistRequest;
+import com.zette.backend.domain.checklist.dto.request.UpdateChecklistItemRequest;
+import com.zette.backend.domain.checklist.dto.response.ChecklistItemResponse;
 import com.zette.backend.domain.checklist.dto.response.ChecklistListResponse;
 import com.zette.backend.domain.checklist.dto.response.ChecklistResponse;
 import com.zette.backend.global.exception.ErrorResponse;
@@ -12,7 +14,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.http.ResponseEntity;
 
-@Tag(name = "Checklists", description = "확정한 서류·할 일로 만드는 체크리스트")
+@Tag(name = "Checklists", description = "확정한 서류·할 일로 만드는 체크리스트와 항목 관리")
 public interface ChecklistControllerDocs {
 
     @Operation(
@@ -86,4 +88,50 @@ public interface ChecklistControllerDocs {
     ChecklistResponse getChecklist(
             @Parameter(hidden = true) Long userId,
             @Parameter(description = "체크리스트 ID") long checklistId);
+
+    @Operation(
+            operationId = "updateChecklistItem",
+            summary = "항목명·완료 상태 변경",
+            description = "보낸 값만 변경합니다. name은 앞뒤 공백을 빼고 저장합니다.")
+    @ApiResponse(
+            responseCode = "200",
+            description = "변경된 항목",
+            content = @Content(schema = @Schema(implementation = ChecklistItemResponse.class)))
+    @ApiResponse(
+            responseCode = "400",
+            description = "INVALID_REQUEST (보낸 값이 없거나 형식이 다름)",
+            content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+    @ApiResponse(
+            responseCode = "401",
+            description = "UNAUTHENTICATED",
+            content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+    @ApiResponse(
+            responseCode = "404",
+            description = "NOT_FOUND (없거나 다른 사용자의 항목, 삭제한 항목)",
+            content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+    ChecklistItemResponse updateChecklistItem(
+            @Parameter(hidden = true) Long userId,
+            @Parameter(description = "체크리스트 항목 ID") long itemId,
+            UpdateChecklistItemRequest request);
+
+    @Operation(
+            operationId = "deleteChecklistItem",
+            summary = "항목 삭제",
+            description = "삭제한 항목은 상세·목록 개수에서 빠지며, 체크리스트를 다시 만들어도 되살아나지 않습니다.")
+    @ApiResponse(responseCode = "204", description = "삭제 완료")
+    @ApiResponse(
+            responseCode = "400",
+            description = "INVALID_REQUEST",
+            content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+    @ApiResponse(
+            responseCode = "401",
+            description = "UNAUTHENTICATED",
+            content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+    @ApiResponse(
+            responseCode = "404",
+            description = "NOT_FOUND (없거나 다른 사용자의 항목, 이미 삭제한 항목)",
+            content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+    ResponseEntity<Void> deleteChecklistItem(
+            @Parameter(hidden = true) Long userId,
+            @Parameter(description = "체크리스트 항목 ID") long itemId);
 }

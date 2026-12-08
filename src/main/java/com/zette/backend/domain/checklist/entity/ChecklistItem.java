@@ -61,6 +61,33 @@ public class ChecklistItem {
         return item;
     }
 
+    /**
+     * 보낸 값만 바꾼다. {@code null}이면 그대로 둔다.
+     *
+     * @return 실제로 바뀐 값이 있으면 true
+     */
+    public boolean update(String newName, Boolean newCompleted, Instant now) {
+        boolean changed = false;
+        if (newName != null && !newName.equals(name)) {
+            name = newName;
+            changed = true;
+        }
+        if (newCompleted != null && newCompleted != completed) {
+            completed = newCompleted;
+            changed = true;
+        }
+        if (changed) {
+            updatedAt = now;
+        }
+        return changed;
+    }
+
+    /** 행은 남기고 삭제 시각만 기록한다. 같은 분석 항목으로 다시 만들지 않기 위해서다. */
+    public void delete(Instant now) {
+        deletedAt = now;
+        updatedAt = now;
+    }
+
     public Long getId() {
         return id;
     }

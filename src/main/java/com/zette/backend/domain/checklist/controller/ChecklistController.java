@@ -2,6 +2,8 @@ package com.zette.backend.domain.checklist.controller;
 
 import com.zette.backend.domain.checklist.controller.docs.ChecklistControllerDocs;
 import com.zette.backend.domain.checklist.dto.request.CreateChecklistRequest;
+import com.zette.backend.domain.checklist.dto.request.UpdateChecklistItemRequest;
+import com.zette.backend.domain.checklist.dto.response.ChecklistItemResponse;
 import com.zette.backend.domain.checklist.dto.response.ChecklistListResponse;
 import com.zette.backend.domain.checklist.dto.response.ChecklistResponse;
 import com.zette.backend.domain.checklist.service.ChecklistService;
@@ -10,7 +12,9 @@ import com.zette.backend.global.security.LoginUser;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -48,5 +52,19 @@ public class ChecklistController implements ChecklistControllerDocs {
     @Override
     public ChecklistResponse getChecklist(@LoginUser Long userId, @PathVariable long checklistId) {
         return checklistService.getChecklist(userId, checklistId);
+    }
+
+    @PatchMapping("/api/checklist-items/{itemId}")
+    @Override
+    public ChecklistItemResponse updateChecklistItem(
+            @LoginUser Long userId, @PathVariable long itemId, @RequestBody UpdateChecklistItemRequest request) {
+        return checklistService.updateItem(userId, itemId, request);
+    }
+
+    @DeleteMapping("/api/checklist-items/{itemId}")
+    @Override
+    public ResponseEntity<Void> deleteChecklistItem(@LoginUser Long userId, @PathVariable long itemId) {
+        checklistService.deleteItem(userId, itemId);
+        return ResponseEntity.noContent().build();
     }
 }

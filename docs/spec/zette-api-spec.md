@@ -191,12 +191,28 @@
 
 ### GET /api/analysis-jobs — 내 분석 목록
 
+[2026-12-08 프론트 요청으로 확장] 내 문서 화면의 필터 칩·검색·정렬을 서버에서 처리합니다.
+
 | 위치 | 이름 | 필수 | 타입 | 기본값 |
 |---|---|---|---|---|
-| Query | `page` | 선택 | integer | 0 **[협의]** |
-| Query | `size` | 선택 | integer | 20 |
+| Query | `filter` | 선택 | string | `ALL` |
+| Query | `keyword` | 선택 | string | 없음 |
+| Query | `page` | 선택 | integer | 0 |
+| Query | `size` | 선택 | integer | 20 (1~100) |
 
-응답 `200` / 오류 `401`
+| `filter` | 대상 |
+|---|---|
+| `ALL` | 전체 |
+| `PROCESSING` | 분석 중 (`status = PROCESSING`) |
+| `FAILED` | 분석 실패 (`FAILED`, `TIMED_OUT`) |
+| `UNCONFIRMED` | `SUCCEEDED`이고 확정 전 항목이 1개 이상 |
+| `CONFIRMED` | `SUCCEEDED`이고 확정 전 항목이 없음 |
+
+- `keyword`: 파일명에 포함된 글자, 대소문자 무시, 100자 이하. (공고 제목은 저장 후 추가)
+- 정렬: 확정 전(`UNCONFIRMED`) 문서를 먼저, 그 안에서는 지나지 않은 마감이 가까운 순 → 지난 마감이 최근인 순 → 마감 없음. 나머지는 최근 접수순.
+- `counts`: 검색어에 맞는 문서의 상태별 개수. 상태 필터와 관계없이 셉니다.
+
+응답 `200` / 오류 `400 INVALID_REQUEST`(잘못된 `filter`·`page`·`size`, 100자 넘는 `keyword`), `401`
 
 ```json
 {
@@ -206,14 +222,43 @@
       "fileName": "notice.pdf",
       "status": "SUCCEEDED",
       "createdAt": "2026-11-02T10:00:00+09:00",
-      "completedAt": "2026-11-02T10:01:12+09:00"
+      "completedAt": "2026-11-02T10:01:12+09:00",
+      "failureCode": null,
+      "itemCount": 12,
+      "confirmedCount": 9,
+      "unconfirmedCount": 3,
+      "excludedCount": 1,
+      "todoCount": 6,
+      "scheduleCount": 2,
+      "deadline": "2026-11-10T18:00:00+09:00",
+      "deadlineHasTime": true,
+      "deadlineConfirmed": false
     }
   ],
   "page": 0,
   "size": 20,
-  "totalElements": 1
+  "totalElements": 1,
+  "counts": { "all": 8, "processing": 1, "failed": 1, "unconfirmed": 3, "confirmed": 3 }
 }
 ```
+
+| 필드 | 설명 |
+|---|---|
+| `failureCode` | 실패·시간초과 작업의 실패 코드 (상태 조회의 `failure.code`와 같은 값). 그 외 null |
+| `itemCount` | 제외하지 않은 항목 수 (`confirmedCount + unconfirmedCount`) |
+| `confirmedCount` | `CONFIRMED` 항목 수 |
+| `unconfirmedCount` | 확정 전 항목 수 (`DRAFT`, `NEEDS_RECONFIRM`). 제외 항목은 빼고 셈 |
+| `excludedCount` | 제외한 항목 수 |
+| `todoCount` | "해야 할 일"(`REQUIRED_ACTION`) 항목 수. 제외 항목은 빼고, 확정 여부와 관계없이 셈 |
+| `scheduleCount` | 이 문서로 만든 일정 수 (삭제된 일정 제외) |
+| `deadline` | 날짜만 있으면 `2026-11-10`, 시각까지 있으면 `2026-11-10T18:00:00+09:00`. 없으면 null |
+| `deadlineHasTime` | 마감에 시각이 있는지. 마감이 없으면 null |
+| `deadlineConfirmed` | 일정으로 만든 마감이면 true, AI가 찾은 최종 마감 항목 값이면 false. 마감이 없으면 null |
+
+마감 규칙
+- 일정(`schedules`, `type = DEADLINE`)이 있으면 그 마감을 씁니다.
+- 없으면 제외하지 않은 최종 마감(`FINAL_DEADLINE`) 항목의 현재 값(수정값 우선)을 씁니다. 날짜는 일정 생성과 같은 규칙으로 읽습니다 (`date_range`는 끝 날짜, `ambiguous`·`conflict`·`relative_deadline`·`ongoing`·`first_come_first_served`는 마감 없음).
+- 여러 개면 지나지 않은 것 중 가장 가까운 것, 모두 지났으면 가장 최근 것. 날짜만 있는 마감은 그날이 끝날 때까지 지나지 않은 것으로 봅니다.
 
 ### GET /api/analysis-jobs/{jobId} — 분석 상태 조회
 - 프론트는 `PROCESSING`인 동안 2초마다 호출 **[협의]**. 백엔드의 AI 재시도는 프론트에 노출하지 않음.

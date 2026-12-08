@@ -4,6 +4,8 @@ import com.zette.backend.domain.analysis.controller.docs.AnalysisJobControllerDo
 import com.zette.backend.domain.analysis.dto.response.AnalysisJobListResponse;
 import com.zette.backend.domain.analysis.dto.response.AnalysisJobResponse;
 import com.zette.backend.domain.analysis.dto.response.CreateAnalysisJobResponse;
+import com.zette.backend.domain.analysis.service.AnalysisJobListFilter;
+import com.zette.backend.domain.analysis.service.AnalysisJobListService;
 import com.zette.backend.domain.analysis.service.AnalysisJobService;
 import com.zette.backend.domain.analysis.service.AnalysisUploadValidator;
 import com.zette.backend.global.security.LoginUser;
@@ -23,11 +25,15 @@ import org.springframework.web.multipart.MultipartHttpServletRequest;
 public class AnalysisJobController implements AnalysisJobControllerDocs {
 
     private final AnalysisJobService analysisJobService;
+    private final AnalysisJobListService analysisJobListService;
     private final AnalysisUploadValidator analysisUploadValidator;
 
     public AnalysisJobController(
-            AnalysisJobService analysisJobService, AnalysisUploadValidator analysisUploadValidator) {
+            AnalysisJobService analysisJobService,
+            AnalysisJobListService analysisJobListService,
+            AnalysisUploadValidator analysisUploadValidator) {
         this.analysisJobService = analysisJobService;
+        this.analysisJobListService = analysisJobListService;
         this.analysisUploadValidator = analysisUploadValidator;
     }
 
@@ -44,9 +50,11 @@ public class AnalysisJobController implements AnalysisJobControllerDocs {
     @Override
     public AnalysisJobListResponse getAnalysisJobs(
             @LoginUser Long userId,
+            @RequestParam(defaultValue = "ALL") AnalysisJobListFilter filter,
+            @RequestParam(required = false) String keyword,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
-        return analysisJobService.getJobs(userId, page, size);
+        return analysisJobListService.getJobs(userId, filter, keyword, page, size);
     }
 
     @GetMapping("/{jobId}")

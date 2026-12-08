@@ -1,6 +1,11 @@
 spring:
   application:
     name: zette-be
+  session:
+    store-type: jdbc
+    timeout: 8h
+    jdbc:
+      initialize-schema: never
   servlet:
     multipart:
       max-file-size: 25MB

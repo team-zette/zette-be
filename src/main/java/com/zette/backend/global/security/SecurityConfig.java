@@ -5,7 +5,9 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.SavedRequestAwareAuthenticationSuccessHandler;
 import org.springframework.security.web.authentication.SimpleUrlAuthenticationFailureHandler;
+import org.springframework.security.web.context.SecurityContextHolderFilter;
 
 @Configuration
 @EnableWebSecurity
@@ -13,12 +15,15 @@ public class SecurityConfig {
 
     private final ApiAuthenticationEntryPoint apiAuthenticationEntryPoint;
     private final GoogleOidcUserService googleOidcUserService;
+    private final AbsoluteSessionExpiryFilter absoluteSessionExpiryFilter;
 
     public SecurityConfig(
             ApiAuthenticationEntryPoint apiAuthenticationEntryPoint,
-            GoogleOidcUserService googleOidcUserService) {
+            GoogleOidcUserService googleOidcUserService,
+            AbsoluteSessionExpiryFilter absoluteSessionExpiryFilter) {
         this.apiAuthenticationEntryPoint = apiAuthenticationEntryPoint;
         this.googleOidcUserService = googleOidcUserService;
+        this.absoluteSessionExpiryFilter = absoluteSessionExpiryFilter;
     }
 
     private static final String GOOGLE_AUTHORIZATION_PATH = "/api/auth/google";
@@ -42,12 +47,15 @@ public class SecurityConfig {
                         .authenticated())
                 .oauth2Login(oauth2 -> oauth2
                         .userInfoEndpoint(userInfo -> userInfo.oidcUserService(googleOidcUserService))
+                        .successHandler(new SessionAuthenticationSuccessHandler(
+                                new SavedRequestAwareAuthenticationSuccessHandler()))
                         .failureHandler(new SimpleUrlAuthenticationFailureHandler(
                                 "/login?error=GOOGLE_AUTH_FAILED")))
                 .exceptionHandling(exceptionHandling -> exceptionHandling
                         .defaultAuthenticationEntryPointFor(
                                 apiAuthenticationEntryPoint,
-                                request -> request.getRequestURI().startsWith("/api/")));
+                                request -> request.getRequestURI().startsWith("/api/")))
+                .addFilterBefore(absoluteSessionExpiryFilter, SecurityContextHolderFilter.class);
 
         return http.build();
     }

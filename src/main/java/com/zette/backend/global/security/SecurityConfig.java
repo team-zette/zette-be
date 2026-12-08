@@ -12,9 +12,13 @@ import org.springframework.security.web.authentication.SimpleUrlAuthenticationFa
 public class SecurityConfig {
 
     private final ApiAuthenticationEntryPoint apiAuthenticationEntryPoint;
+    private final GoogleOidcUserService googleOidcUserService;
 
-    public SecurityConfig(ApiAuthenticationEntryPoint apiAuthenticationEntryPoint) {
+    public SecurityConfig(
+            ApiAuthenticationEntryPoint apiAuthenticationEntryPoint,
+            GoogleOidcUserService googleOidcUserService) {
         this.apiAuthenticationEntryPoint = apiAuthenticationEntryPoint;
+        this.googleOidcUserService = googleOidcUserService;
     }
 
     private static final String GOOGLE_AUTHORIZATION_PATH = "/api/auth/google";
@@ -37,6 +41,7 @@ public class SecurityConfig {
                         .anyRequest()
                         .authenticated())
                 .oauth2Login(oauth2 -> oauth2
+                        .userInfoEndpoint(userInfo -> userInfo.oidcUserService(googleOidcUserService))
                         .failureHandler(new SimpleUrlAuthenticationFailureHandler(
                                 "/login?error=GOOGLE_AUTH_FAILED")))
                 .exceptionHandling(exceptionHandling -> exceptionHandling

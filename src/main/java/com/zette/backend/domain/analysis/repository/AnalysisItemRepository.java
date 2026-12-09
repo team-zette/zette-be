@@ -4,6 +4,7 @@ import com.zette.backend.domain.analysis.entity.AnalysisFieldType;
 import com.zette.backend.domain.analysis.entity.AnalysisItem;
 import com.zette.backend.domain.analysis.entity.ConfirmationStatus;
 import jakarta.persistence.LockModeType;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -60,4 +61,8 @@ public interface AnalysisItemRepository extends JpaRepository<AnalysisItem, Long
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select i from AnalysisItem i where i.jobId = :jobId and i.id in :itemIds order by i.id")
     List<AnalysisItem> findByJobIdAndIdInForUpdate(Long jobId, Collection<Long> itemIds);
+
+    /** 이 작업에서 가장 최근에 확정한 시각. 확정한 항목이 없으면 null */
+    @Query("select max(i.confirmedAt) from AnalysisItem i where i.jobId = :jobId")
+    Instant findLatestConfirmedAt(Long jobId);
 }

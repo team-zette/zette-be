@@ -25,7 +25,15 @@ public record AnalysisItemResponse(
         JsonNode editedValue,
         @Schema(description = "제외 여부", example = "false") boolean excluded,
         @Schema(description = "확정 상태", example = "DRAFT") ConfirmationStatus confirmationStatus,
-        @Schema(description = "마지막 확정 시각", nullable = true) OffsetDateTime confirmedAt) {
+        @Schema(
+                description = """
+                        마지막으로 확정한 값 { text, normalizedValue }. 재확정이 필요한 항목을 이전 값으로 되돌릴 때 쓴다. \
+                        확정한 적 없거나 "제외로 확정"한 항목이면 null""",
+                type = "object",
+                nullable = true)
+        JsonNode confirmedValue,
+        @Schema(description = "마지막 확정 시각", nullable = true, example = "2026-11-02T10:05:00+09:00")
+        OffsetDateTime confirmedAt) {
 
     public static AnalysisItemResponse from(AnalysisItem item, JsonMapper jsonMapper) {
         return new AnalysisItemResponse(
@@ -41,6 +49,7 @@ public record AnalysisItemResponse(
                 readJson(item.getEditedValue(), jsonMapper),
                 item.isExcluded(),
                 item.getConfirmationStatus(),
+                readJson(item.getConfirmedValue(), jsonMapper),
                 ApiDateTime.from(item.getConfirmedAt()));
     }
 

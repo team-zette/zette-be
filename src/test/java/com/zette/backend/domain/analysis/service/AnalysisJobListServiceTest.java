@@ -1,6 +1,7 @@
 package com.zette.backend.domain.analysis.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.zette.backend.domain.analysis.dto.response.AnalysisJobListResponse;
@@ -167,6 +168,21 @@ class AnalysisJobListServiceTest {
                 "{\"text\": \"예산 소진 시까지\", \"normalizedValue\": null}");
 
         assertThat(only(service.getJobs(userId, AnalysisJobListFilter.ALL, null, 0, 20)).deadline()).isNull();
+    }
+
+    /** 항목 수정 API가 허용하는 {@code normalizedValue: {}}처럼 dateType이 없어도 목록 전체가 실패하지 않는다. */
+    @Test
+    void deadlineWithoutDateTypeIsIgnored() {
+        long broken = insertJob("broken.pdf", "SUCCEEDED");
+        insertItem(broken, "FINAL_DEADLINE", false, "DRAFT", "{}",
+                "{\"text\": \"마감 미정\", \"normalizedValue\": {}}");
+        long normal = insertJob("normal.pdf", "SUCCEEDED");
+        insertItem(normal, "FINAL_DEADLINE", false, "DRAFT", date("exact_date", today.plusDays(3), null), null);
+
+        AnalysisJobListResponse response = service.getJobs(userId, AnalysisJobListFilter.ALL, null, 0, 20);
+
+        assertThat(response.items()).extracting(Item::jobId, Item::deadline).containsExactlyInAnyOrder(
+                tuple(broken, null), tuple(normal, today.plusDays(3).toString()));
     }
 
     @ParameterizedTest

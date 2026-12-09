@@ -6,8 +6,10 @@ public enum AiIntegrationErrorCode {
     CALL_TIMEOUT,
     /** 서버 종료 등으로 호출이 중단됨 */
     CALL_INTERRUPTED,
-    /** 그 밖의 호출 실패 */
+    /** 그 밖의 호출 실패 (AI 서버 5xx, 연결 실패 등) */
     CALL_FAILED,
+    /** AI 서버가 HTTP 400으로 요청을 거부함 (확장자와 실제 파일 형식이 다름 등) */
+    REQUEST_REJECTED,
     /** 응답에 필요한 값이 없거나 형식이 다름 */
     INVALID_RESPONSE,
     /** 응답의 작업·시도 ID가 보낸 값과 다름 */

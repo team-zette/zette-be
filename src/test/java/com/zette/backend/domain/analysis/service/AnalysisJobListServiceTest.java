@@ -7,6 +7,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.zette.backend.domain.analysis.dto.response.AnalysisJobListResponse;
 import com.zette.backend.domain.analysis.dto.response.AnalysisJobListResponse.Counts;
 import com.zette.backend.domain.analysis.dto.response.AnalysisJobListResponse.Item;
+import com.zette.backend.domain.analysis.dto.response.AnalysisProcessingStage;
 import com.zette.backend.domain.analysis.entity.AnalysisFailureCode;
 import com.zette.backend.global.exception.BusinessException;
 import com.zette.backend.global.exception.CommonErrorCode;
@@ -90,6 +91,25 @@ class AnalysisJobListServiceTest {
                         tuple(withChecklist, 3L, 1L),
                         tuple(allDeleted, 0L, 0L),
                         tuple(withoutChecklist, 0L, 0L));
+    }
+
+    /** 분석 중인 문서만 단계가 있다. 다른 사용자의 실행 중 시도는 섞이지 않는다. */
+    @Test
+    void processingStageIsShownOnlyForProcessingJobs() {
+        long queued = insertJob("queued.pdf", "PROCESSING");
+        long analyzing = insertJob("analyzing.pdf", "PROCESSING");
+        long done = insertJob("done.pdf", "SUCCEEDED");
+        insertAttempt(analyzing, "RUNNING");
+        insertAttempt(done, "SUCCEEDED");
+        long otherUser = insertUser();
+        insertAttempt(insertJob(otherUser, "other.pdf", "PROCESSING"), "RUNNING");
+
+        assertThat(service.getJobs(userId, AnalysisJobListFilter.ALL, null, 0, 20).items())
+                .extracting(Item::jobId, Item::processingStage)
+                .containsExactlyInAnyOrder(
+                        tuple(queued, AnalysisProcessingStage.QUEUED),
+                        tuple(analyzing, AnalysisProcessingStage.ANALYZING),
+                        tuple(done, null));
     }
 
     @Test
@@ -365,6 +385,15 @@ class AnalysisJobListServiceTest {
                 ownerId, fileName, status, Timestamp.from(createdAt), Timestamp.from(createdAt.plusSeconds(180)),
                 "PROCESSING".equals(status) ? null : Timestamp.from(createdAt.plusSeconds(60)));
         return jdbcTemplate.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
+    }
+
+    private void insertAttempt(long jobId, String status) {
+        jdbcTemplate.update(
+                """
+                INSERT INTO analysis_attempts (job_id, attempt_no, status, result_schema_version, started_at)
+                VALUES (?, 1, ?, '1.0.0', CURRENT_TIMESTAMP(6))
+                """,
+                jobId, status);
     }
 
     private long insertChecklist(long jobId) {

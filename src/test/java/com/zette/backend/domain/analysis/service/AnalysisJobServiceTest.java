@@ -9,6 +9,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
 import com.zette.backend.domain.analysis.dto.response.AnalysisJobResponse;
+import com.zette.backend.domain.analysis.dto.response.AnalysisProcessingStage;
 import com.zette.backend.domain.analysis.entity.AnalysisFailureCode;
 import com.zette.backend.domain.analysis.entity.AnalysisJobStatus;
 import com.zette.backend.domain.analysis.entity.ReuploadGuide;
@@ -112,6 +113,26 @@ class AnalysisJobServiceTest {
         assertThat(response.failure().code()).isEqualTo(AnalysisFailureCode.DOCUMENT_UNREADABLE);
         assertThat(response.failure().message()).isEqualTo("문서를 읽을 수 없습니다. 다른 파일로 다시 업로드해 주세요.");
         assertThat(response.failure().reuploadGuide()).isEqualTo(ReuploadGuide.USE_DIFFERENT_FILE);
+    }
+
+    /** 실행 중인 시도가 없으면 대기, 있으면 분석 중. 끝난 작업은 단계가 없다. */
+    @Test
+    void processingStageFollowsRunningAttempt() {
+        long jobId = insertJob(ownerId, "PROCESSING");
+
+        assertThat(analysisJobService.getJob(ownerId, jobId).processingStage())
+                .isEqualTo(AnalysisProcessingStage.QUEUED);
+
+        insertAttempt(jobId, "RUNNING");
+        assertThat(analysisJobService.getJob(ownerId, jobId).processingStage())
+                .isEqualTo(AnalysisProcessingStage.ANALYZING);
+
+        jdbcTemplate.update("UPDATE analysis_attempts SET status = 'SUCCEEDED' WHERE job_id = ?", jobId);
+        jdbcTemplate.update(
+                "UPDATE analysis_jobs SET status = 'SUCCEEDED', completed_at = CURRENT_TIMESTAMP(6) WHERE id = ?",
+                jobId);
+        entityManager.clear();
+        assertThat(analysisJobService.getJob(ownerId, jobId).processingStage()).isNull();
     }
 
     @Test
@@ -243,6 +264,15 @@ class AnalysisJobServiceTest {
 
     private MockMultipartFile file(String fileName) {
         return new MockMultipartFile("file", fileName, null, "content".getBytes());
+    }
+
+    private void insertAttempt(long jobId, String status) {
+        jdbcTemplate.update(
+                """
+                INSERT INTO analysis_attempts (job_id, attempt_no, status, result_schema_version, started_at)
+                VALUES (?, 1, ?, '1.0.0', CURRENT_TIMESTAMP(6))
+                """,
+                jobId, status);
     }
 
     private long insertJob(long userId, String status) {

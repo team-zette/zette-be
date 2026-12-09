@@ -3,7 +3,10 @@ package com.zette.backend.domain.analysis.service;
 import com.zette.backend.domain.analysis.dto.response.AnalysisJobListResponse;
 import com.zette.backend.domain.analysis.dto.response.AnalysisJobListResponse.Counts;
 import com.zette.backend.domain.analysis.dto.response.AnalysisJobListResponse.Item;
+import com.zette.backend.domain.analysis.dto.response.AnalysisProcessingStage;
+import com.zette.backend.domain.analysis.entity.AnalysisAttemptStatus;
 import com.zette.backend.domain.analysis.entity.AnalysisJob;
+import com.zette.backend.domain.analysis.repository.AnalysisAttemptRepository;
 import com.zette.backend.domain.analysis.repository.AnalysisChecklistSummaryRepository;
 import com.zette.backend.domain.analysis.repository.AnalysisChecklistSummaryRepository.TodoCounts;
 import com.zette.backend.domain.analysis.repository.AnalysisItemCounts;
@@ -16,9 +19,11 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
@@ -40,6 +45,7 @@ public class AnalysisJobListService {
                     .thenComparing(summary -> summary.job().getId(), Comparator.reverseOrder());
 
     private final AnalysisJobRepository jobRepository;
+    private final AnalysisAttemptRepository attemptRepository;
     private final AnalysisItemRepository itemRepository;
     private final AnalysisScheduleSummaryRepository scheduleRepository;
     private final AnalysisChecklistSummaryRepository checklistRepository;
@@ -47,11 +53,13 @@ public class AnalysisJobListService {
 
     public AnalysisJobListService(
             AnalysisJobRepository jobRepository,
+            AnalysisAttemptRepository attemptRepository,
             AnalysisItemRepository itemRepository,
             AnalysisScheduleSummaryRepository scheduleRepository,
             AnalysisChecklistSummaryRepository checklistRepository,
             AnalysisDeadlineFinder deadlineFinder) {
         this.jobRepository = jobRepository;
+        this.attemptRepository = attemptRepository;
         this.itemRepository = itemRepository;
         this.scheduleRepository = scheduleRepository;
         this.checklistRepository = checklistRepository;
@@ -106,11 +114,14 @@ public class AnalysisJobListService {
         Map<Long, Long> scheduleCounts = scheduleRepository.countByJob(userId);
         Map<Long, TodoCounts> todoCounts = checklistRepository.countTodosByJob(userId);
         Map<Long, AnalysisDeadline> deadlines = deadlineFinder.findNearestByJob(userId, now);
+        Set<Long> analyzingJobIds = new HashSet<>(
+                attemptRepository.findJobIdsByUserIdAndStatus(userId, AnalysisAttemptStatus.RUNNING));
 
         List<Summary> summaries = new ArrayList<>();
         for (AnalysisJob job : jobRepository.findAllByUserId(userId)) {
             summaries.add(new Summary(
                     job,
+                    AnalysisProcessingStage.of(job, analyzingJobIds.contains(job.getId())),
                     itemCounts.getOrDefault(job.getId(), AnalysisItemCounts.empty(job.getId())),
                     todoCounts.getOrDefault(job.getId(), TodoCounts.NONE),
                     scheduleCounts.getOrDefault(job.getId(), 0L),
@@ -157,8 +168,8 @@ public class AnalysisJobListService {
     }
 
     private record Summary(
-            AnalysisJob job, AnalysisItemCounts counts, TodoCounts todos, long scheduleCount,
-            AnalysisDeadline deadline) {
+            AnalysisJob job, AnalysisProcessingStage processingStage, AnalysisItemCounts counts, TodoCounts todos,
+            long scheduleCount, AnalysisDeadline deadline) {
 
         AnalysisJobListFilter category() {
             return switch (job.getStatus()) {
@@ -172,7 +183,8 @@ public class AnalysisJobListService {
 
         Item toItem() {
             return Item.of(
-                    job.getId(), job.getFileName(), job.getTitle(), job.getStatus(), job.getCreatedAt(), job.getCompletedAt(),
+                    job.getId(), job.getFileName(), job.getTitle(), job.getStatus(), processingStage,
+                    job.getCreatedAt(), job.getCompletedAt(),
                     job.getFailureCode(), counts.itemCount(), counts.confirmedCount(), counts.unconfirmedCount(),
                     counts.excludedCount(), todos.todoCount(), todos.doneCount(), scheduleCount,
                     deadline == null ? null : deadline.apiValue(),

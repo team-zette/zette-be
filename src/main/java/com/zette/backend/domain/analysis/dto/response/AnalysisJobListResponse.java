@@ -24,6 +24,12 @@ public record AnalysisJobListResponse(
                     example = "2026년 청년 월세 지원사업 참여자 모집 공고")
             String title,
             @Schema(description = "작업 상태", example = "SUCCEEDED") AnalysisJobStatus status,
+            @Schema(
+                    description = "분석 중(PROCESSING)일 때의 단계. QUEUED: 순서 기다리는 중, ANALYZING: 분석 중. "
+                            + "분석 중이 아니면 null",
+                    nullable = true,
+                    example = "ANALYZING")
+            AnalysisProcessingStage processingStage,
             @Schema(description = "접수 시각", example = "2026-11-02T10:00:00+09:00") OffsetDateTime createdAt,
             @Schema(description = "종료 시각. 처리 중이면 null", nullable = true, example = "2026-11-02T10:01:12+09:00")
             OffsetDateTime completedAt,
@@ -54,12 +60,14 @@ public record AnalysisJobListResponse(
 
         /** 마감이 없으면 {@code deadline} 관련 값은 모두 null이다. */
         public static Item of(
-                Long jobId, String fileName, String title, AnalysisJobStatus status, Instant createdAt, Instant completedAt,
+                Long jobId, String fileName, String title, AnalysisJobStatus status,
+                AnalysisProcessingStage processingStage, Instant createdAt, Instant completedAt,
                 AnalysisFailureCode failureCode, long itemCount, long confirmedCount, long unconfirmedCount,
                 long excludedCount, long todoCount, long todoDoneCount, long scheduleCount,
                 String deadline, Boolean deadlineHasTime, Boolean deadlineConfirmed) {
             return new Item(
-                    jobId, fileName, title, status, ApiDateTime.from(createdAt), ApiDateTime.from(completedAt), failureCode,
+                    jobId, fileName, title, status, processingStage, ApiDateTime.from(createdAt),
+                    ApiDateTime.from(completedAt), failureCode,
                     itemCount, confirmedCount, unconfirmedCount, excludedCount, todoCount, todoDoneCount, scheduleCount,
                     deadline, deadlineHasTime, deadlineConfirmed);
         }

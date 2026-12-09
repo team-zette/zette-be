@@ -208,7 +208,7 @@
 | `UNCONFIRMED` | `SUCCEEDED`이고 확정 전 항목이 1개 이상 |
 | `CONFIRMED` | `SUCCEEDED`이고 확정 전 항목이 없음 |
 
-- `keyword`: 파일명에 포함된 글자, 대소문자 무시, 100자 이하. (공고 제목은 저장 후 추가)
+- `keyword`: 파일명이나 공고 제목에 포함된 글자, 대소문자 무시, 100자 이하. [2026-12-09 변경: 공고 제목도 검색]
 - 정렬: 확정 전(`UNCONFIRMED`) 문서를 먼저, 그 안에서는 지나지 않은 마감이 가까운 순 → 지난 마감이 최근인 순 → 마감 없음. 나머지는 최근 접수순.
 - `counts`: 검색어에 맞는 문서의 상태별 개수. 상태 필터와 관계없이 셉니다.
 
@@ -220,6 +220,7 @@
     {
       "jobId": 123,
       "fileName": "notice.pdf",
+      "title": "2026년 청년 월세 지원사업 참여자 모집 공고",
       "status": "SUCCEEDED",
       "createdAt": "2026-11-02T10:00:00+09:00",
       "completedAt": "2026-11-02T10:01:12+09:00",
@@ -251,6 +252,7 @@
 | `unconfirmedCount` | 확정 전 항목 수 (`DRAFT`, `NEEDS_RECONFIRM`). 제외 항목은 빼고 셈 |
 | `excludedCount` | 제외한 항목 수 |
 | `todoCount` | [2026-12-09 변경] 체크리스트 전체 항목 수 (완료 포함, 삭제한 항목 제외). 체크리스트가 없으면 0. (이전: 분석 결과의 `REQUIRED_ACTION` 항목 수) |
+| `title` | [2026-12-09 추가] 공고 제목. 없으면 `null` (화면에서는 파일명으로 대신 표시) |
 | `todoDoneCount` | [2026-12-09 추가] 체크리스트에서 완료한 항목 수. 체크리스트가 없으면 0. 화면의 "할 일 2/6 남음" 표시용 |
 | `scheduleCount` | 이 문서로 만든 일정 수 (삭제된 일정 제외) |
 | `deadline` | 날짜만 있으면 `2026-11-10`, 시각까지 있으면 `2026-11-10T18:00:00+09:00`. 없으면 null |
@@ -266,6 +268,7 @@
 - 프론트는 `PROCESSING`인 동안 2초마다 호출 **[협의]**. 백엔드의 AI 재시도는 프론트에 노출하지 않음.
 - 실행·재시도 중에는 `PROCESSING`, 전체 마감에 도달하면 `TIMED_OUT`.
 - 응답 `200` / 오류 `401`, `404`.
+- [2026-12-09 추가] `title`: 공고 제목. 분석 성공 후 AI가 찾은 값이며, 분석 전·실패·못 찾은 경우 `null` → 화면에서는 파일명으로 대신 표시.
 
 `status` 값 [v2 보충]
 
@@ -281,6 +284,7 @@
   "jobId": 123,
   "status": "PROCESSING",
   "fileName": "notice.pdf",
+  "title": null,
   "createdAt": "2026-11-02T10:00:00+09:00",
   "completedAt": null,
   "failure": null
@@ -292,6 +296,7 @@
   "jobId": 123,
   "status": "FAILED",
   "fileName": "notice.pdf",
+  "title": null,
   "createdAt": "2026-11-02T10:00:00+09:00",
   "completedAt": "2026-11-02T10:00:20+09:00",
   "failure": {
@@ -418,12 +423,21 @@
 - 항목과 근거를 한 번에 반환. **6개 필드는 항상 있으며 각각 항목이 1개 이상.**
 - 응답 `200`. 오류: `401 UNAUTHENTICATED`, `404 NOT_FOUND`, `409 RESULT_NOT_READY`(분석 완료 전이거나 실패한 작업).
 - [2026-12-09 추가] `completedAt`: 분석 완료 시각 (검토 화면의 "분석 일시"). 상태 조회의 `completedAt`과 같은 값.
+- [2026-12-09 추가] `title`: 공고 제목. AI가 찾지 못하면 `null` → 화면에서는 파일명으로 대신 표시.
+- [2026-12-09 추가] `documentStatistics`: 페이지 수, 인식한 표 수, 분석한 문단 수, OCR 처리한 페이지 수. 각 값은 0 이상 정수이고, 파일 형식상 셀 수 없거나 받지 못했으면 `null`.
 
 ```json
 {
   "jobId": 123,
   "fileName": "notice.pdf",
   "completedAt": "2026-11-02T10:01:00+09:00",
+  "title": "2026년 청년 월세 지원사업 참여자 모집 공고",
+  "documentStatistics": {
+    "pageCount": 5,
+    "tableCount": null,
+    "paragraphCount": 70,
+    "ocrPageCount": 0
+  },
   "fields": {
     "eligibilityConditions": [
       {

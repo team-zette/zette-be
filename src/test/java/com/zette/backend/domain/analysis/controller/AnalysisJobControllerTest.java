@@ -1,5 +1,8 @@
 package com.zette.backend.domain.analysis.controller;
 
+import static org.mockito.Mockito.doThrow;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
@@ -167,6 +170,42 @@ class AnalysisJobControllerTest {
         mockMvc.perform(get(URL + "/{jobId}", 999))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("NOT_FOUND"));
+    }
+
+    @Test
+    void deleteReturns204() throws Exception {
+        mockMvc.perform(delete(URL + "/{jobId}", 123))
+                .andExpect(status().isNoContent())
+                .andExpect(content().string(""));
+
+        verify(analysisJobService).deleteJob(1L, 123L);
+    }
+
+    @Test
+    void deletingProcessingJobReturns409() throws Exception {
+        doThrow(new BusinessException(AnalysisErrorCode.ANALYSIS_IN_PROGRESS))
+                .when(analysisJobService).deleteJob(1L, 123L);
+
+        mockMvc.perform(delete(URL + "/{jobId}", 123))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("ANALYSIS_IN_PROGRESS"))
+                .andExpect(jsonPath("$.message").value("분석 중인 문서는 삭제할 수 없습니다. 분석이 끝난 뒤 다시 시도해 주세요."));
+    }
+
+    @Test
+    void deletingMissingJobReturns404() throws Exception {
+        doThrow(new BusinessException(CommonErrorCode.NOT_FOUND)).when(analysisJobService).deleteJob(1L, 999L);
+
+        mockMvc.perform(delete(URL + "/{jobId}", 999))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("NOT_FOUND"));
+    }
+
+    @Test
+    void invalidJobIdOnDeleteReturns400() throws Exception {
+        mockMvc.perform(delete(URL + "/abc"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
     }
 
     private void expectUploadError(AbstractMockHttpServletRequestBuilder<?> request, int status, String code)

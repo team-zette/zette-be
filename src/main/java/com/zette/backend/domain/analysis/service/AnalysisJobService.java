@@ -67,4 +67,22 @@ public class AnalysisJobService {
                 .map(AnalysisJobResponse::from)
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.NOT_FOUND, "분석 작업을 찾을 수 없습니다."));
     }
+
+    /**
+     * 분석 문서를 영구 삭제한다. 항목·시도 기록·체크리스트·일정·반영 대기 변경은 DB의 연쇄 삭제(ON DELETE CASCADE)로
+     * 함께 지워지고, 익명 통계({@code analysis_stats})는 남는다.
+     *
+     * <p>작업 행을 먼저 잠가서 확정·체크리스트·일정 생성과 겹치지 않게 한다. 분석 중이면 결과 저장과 겹치므로 거절한다.
+     */
+    @Transactional
+    public void deleteJob(Long userId, long jobId) {
+        AnalysisJob job = analysisJobRepository.findByIdAndUserIdForUpdate(jobId, userId)
+                .orElseThrow(() -> new BusinessException(CommonErrorCode.NOT_FOUND, "분석 작업을 찾을 수 없습니다."));
+        if (job.isProcessing()) {
+            throw new BusinessException(AnalysisErrorCode.ANALYSIS_IN_PROGRESS);
+        }
+        analysisJobRepository.delete(job);
+        // 원본은 분석이 끝나면 지우지만, 혹시 남은 임시 파일이 있으면 같이 지운다.
+        analysisFileStorage.delete(jobId);
+    }
 }

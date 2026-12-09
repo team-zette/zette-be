@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -28,6 +29,20 @@ class AiClientSelectionTest {
     @Test
     void httpModeUsesRealServer() {
         runner.withPropertyValues("zette.ai.mode=http", "zette.ai.base-url=http://127.0.0.1:8001")
+                .run(context -> assertThat(context)
+                        .hasSingleBean(AiAnalysisClient.class)
+                        .getBean(AiAnalysisClient.class)
+                        .isInstanceOf(HttpAiAnalysisClient.class));
+    }
+
+    /** 설정 파일 기본값: local이 아닌 프로필은 실제 AI 서버를 쓴다. (목업은 local에서만 뜬다) */
+    @Test
+    void nonLocalProfileDefaultsToHttp() {
+        // 테스트는 보통 SPRING_PROFILES_ACTIVE=local로 돌기 때문에, local이 아닌 프로필을 직접 지정한다.
+        new ApplicationContextRunner()
+                .withPropertyValues("spring.profiles.active=other")
+                .withInitializer(new ConfigDataApplicationContextInitializer())
+                .withUserConfiguration(TestConfig.class)
                 .run(context -> assertThat(context)
                         .hasSingleBean(AiAnalysisClient.class)
                         .getBean(AiAnalysisClient.class)

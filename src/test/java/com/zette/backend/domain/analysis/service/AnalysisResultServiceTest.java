@@ -62,11 +62,13 @@ class AnalysisResultServiceTest {
         long second = insertItem("PERIOD", 2, "DRAFT");
         long first = insertItem("PERIOD", 1, "DRAFT");
         long deadline = insertItem("FINAL_DEADLINE", 1, "DRAFT");
+        jdbcTemplate.update("UPDATE analysis_jobs SET completed_at = '2026-11-02 10:01:00' WHERE id = ?", jobId);
 
         AnalysisResultResponse result = service.getResult(ownerId, jobId);
 
         assertThat(result.jobId()).isEqualTo(jobId);
         assertThat(result.fileName()).isEqualTo("notice.pdf");
+        assertThat(result.completedAt()).hasToString("2026-11-02T10:01+09:00");
         assertThat(result.fields().periods()).extracting(AnalysisItemResponse::itemId).containsExactly(first, second);
         assertThat(result.fields().finalDeadlines()).extracting(AnalysisItemResponse::itemId).containsExactly(deadline);
         assertThat(result.fields().eligibilityConditions()).isEmpty();
@@ -133,6 +135,15 @@ class AnalysisResultServiceTest {
     }
 
     @Test
+    void unconfirmedItemHasNoConfirmedValue() {
+        long itemId = insertItem("FINAL_DEADLINE", 1, "DRAFT");
+
+        AnalysisItemResponse edited = service.updateItem(ownerId, itemId, request("{\"excluded\": true}"));
+
+        assertThat(edited.confirmedValue()).isNull();
+    }
+
+    @Test
     void changingConfirmedItemNeedsReconfirm() {
         long itemId = insertItem("FINAL_DEADLINE", 1, "CONFIRMED");
         Object confirmedAt = column(itemId, "confirmed_at");
@@ -141,6 +152,8 @@ class AnalysisResultServiceTest {
 
         assertThat(edited.confirmationStatus()).isEqualTo(ConfirmationStatus.NEEDS_RECONFIRM);
         assertThat(edited.confirmedAt()).isNotNull();
+        // 재확정 전까지 이전 확정값을 그대로 보여 줘서 되돌릴 수 있다.
+        assertThat(edited.confirmedValue().get("text").asString()).isEqualTo("2026년 11월 10일까지");
         assertThat(column(itemId, "confirmed_at")).isEqualTo(confirmedAt);
         assertThat(column(itemId, "confirmed_value")).isNotNull();
     }

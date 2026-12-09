@@ -88,7 +88,7 @@
 | 결과 | 처리 |
 |---|---|
 | 성공 | Google 계정과 사용자 연결(`user_oauth_accounts`), 세션 쿠키 발급 후 `302` 서비스 화면 |
-| 취소·실패·`state` 불일치 | 세션을 만들지 않고 `302` `/login?error=GOOGLE_AUTH_FAILED` |
+| 취소·실패·`state` 불일치 | 세션을 만들지 않고 프론트 `FRONTEND_URL?error=GOOGLE_AUTH_FAILED`로 `302` |
 
 ### POST /api/auth/logout — 로그아웃
 - 로그인 필요. 응답 `204` (본문 없음). 오류 `401`.
@@ -234,6 +234,7 @@
       "unconfirmedCount": 3,
       "excludedCount": 1,
       "todoCount": 6,
+      "todoDoneCount": 4,
       "scheduleCount": 2,
       "deadline": "2026-11-10T18:00:00+09:00",
       "deadlineHasTime": true,
@@ -254,7 +255,8 @@
 | `confirmedCount` | `CONFIRMED` 항목 수 |
 | `unconfirmedCount` | 확정 전 항목 수 (`DRAFT`, `NEEDS_RECONFIRM`). 제외 항목은 빼고 셈 |
 | `excludedCount` | 제외한 항목 수 |
-| `todoCount` | "해야 할 일"(`REQUIRED_ACTION`) 항목 수. 제외 항목은 빼고, 확정 여부와 관계없이 셈 |
+| `todoCount` | [2026-12-09 변경] 체크리스트 전체 항목 수 (완료 포함, 삭제한 항목 제외). 체크리스트가 없으면 0. (이전: 분석 결과의 `REQUIRED_ACTION` 항목 수) |
+| `todoDoneCount` | [2026-12-09 추가] 체크리스트에서 완료한 항목 수. 체크리스트가 없으면 0. 화면의 "할 일 2/6 남음" 표시용 |
 | `scheduleCount` | 이 문서로 만든 일정 수 (삭제된 일정 제외) |
 | `deadline` | 날짜만 있으면 `2026-11-10`, 시각까지 있으면 `2026-11-10T18:00:00+09:00`. 없으면 null |
 | `deadlineHasTime` | 마감에 시각이 있는지. 마감이 없으면 null |
@@ -363,7 +365,10 @@
 | `editedValue` | object \| null | 사용자 수정값 `{ text, normalizedValue }` | `edited_value` (json) |
 | `excluded` | boolean | 제외 여부 | |
 | `confirmationStatus` | string | 확정 상태 | `confirmation_status` |
+| `confirmedValue` | object \| null | 마지막으로 확정한 값 `{ text, normalizedValue }`. 확정한 적 없거나 "제외로 확정"이면 null [2026-12-09 추가] | `confirmed_value` (json) |
 | `confirmedAt` | string \| null | 마지막 확정 시각 | |
+
+- [2026-12-09 추가] `confirmedValue`는 재확정이 필요한(`NEEDS_RECONFIRM`) 항목을 이전 확정값으로 되돌릴 때 쓴다. 재확정하기 전까지 이전 값이 그대로 남는다.
 
 > 정확한 칼럼 이름은 `zette-erd-p0-spec.md`의 `analysis_items` 표를 기준으로 하세요. 위 칼럼 칸은 관계도에 나온 것만 적었습니다.
 
@@ -417,11 +422,13 @@
 ### GET /api/analysis-jobs/{jobId}/result — 분석 결과와 근거 조회
 - 항목과 근거를 한 번에 반환. **6개 필드는 항상 있으며 각각 항목이 1개 이상.**
 - 응답 `200`. 오류: `401 UNAUTHENTICATED`, `404 NOT_FOUND`, `409 RESULT_NOT_READY`(분석 완료 전이거나 실패한 작업).
+- [2026-12-09 추가] `completedAt`: 분석 완료 시각 (검토 화면의 "분석 일시"). 상태 조회의 `completedAt`과 같은 값.
 
 ```json
 {
   "jobId": 123,
   "fileName": "notice.pdf",
+  "completedAt": "2026-11-02T10:01:00+09:00",
   "fields": {
     "eligibilityConditions": [
       {
@@ -443,6 +450,7 @@
         "editedValue": null,
         "excluded": false,
         "confirmationStatus": "DRAFT",
+        "confirmedValue": null,
         "confirmedAt": null
       }
     ],
@@ -475,6 +483,7 @@
         "editedValue": null,
         "excluded": false,
         "confirmationStatus": "DRAFT",
+        "confirmedValue": null,
         "confirmedAt": null
       }
     ],
@@ -658,9 +667,16 @@
       "completed": false
     }
   ],
+  "deadline": "2026-11-10",
+  "deadlineHasTime": false,
+  "deadlineConfirmed": false,
+  "confirmedAt": "2026-11-02T10:00:00+09:00",
   "createdAt": "2026-11-02T10:05:00+09:00"
 }
 ```
+
+- [2026-12-09 추가] `deadline`, `deadlineHasTime`, `deadlineConfirmed`: 이 문서의 마감. 내 문서 목록(`GET /api/analysis-jobs`)과 같은 값·규칙 (일정으로 만든 마감 우선, 없으면 제외하지 않은 최종 마감 항목의 현재 값, 여러 개면 지나지 않은 것 중 가장 가까운 것). 마감이 없으면 셋 다 null.
+- [2026-12-09 추가] `confirmedAt`: 이 문서에서 마지막으로 항목을 확정한 시각. 확정한 항목이 없으면 null.
 
 | 상태 | 코드 | 의미 |
 |---|---|---|
@@ -686,6 +702,9 @@
       "title": "notice.pdf",
       "totalCount": 5,
       "completedCount": 2,
+      "deadline": "2026-11-10",
+      "deadlineHasTime": false,
+      "deadlineConfirmed": false,
       "createdAt": "2026-11-02T10:05:00+09:00"
     }
   ],
@@ -696,6 +715,7 @@
 ```
 
 - `totalCount`/`completedCount`는 삭제 표시된 항목을 빼고 셈 [2026-12-08 구현].
+- 마감 필드는 상세와 같음 [2026-12-09 추가]. `confirmedAt`은 목록에 없음.
 
 ### GET /api/checklists/{checklistId} — 체크리스트 상세
 - 응답 `200`: 생성 응답과 같은 구조. 오류 `401`, `404`.

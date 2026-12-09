@@ -1,6 +1,7 @@
 package com.zette.backend.domain.checklist.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.zette.backend.domain.checklist.dto.request.UpdateChecklistItemRequest;
@@ -179,6 +180,90 @@ class ChecklistServiceTest {
     }
 
     @Test
+    void detailShowsExtractedDeadlineAndLatestConfirmedAt() {
+        insertItem(jobId, "REQUIRED_DOCUMENT", 1, "CONFIRMED", false, confirmed("등본"), "원문");
+        long latest = insertItem(jobId, "REQUIRED_ACTION", 1, "CONFIRMED", false, confirmed("제출"), "원문");
+        insertDeadlineItem(jobId, false, "{\"dateType\": \"exact_date\", \"startIso\": \"2099-11-10\"}");
+        insertDeadlineItem(jobId, true, "{\"dateType\": \"exact_date\", \"startIso\": \"2099-10-01\"}");
+        jdbcTemplate.update("UPDATE analysis_items SET confirmed_at = '2026-11-02 10:00:00' WHERE job_id = ?", jobId);
+        jdbcTemplate.update("UPDATE analysis_items SET confirmed_at = '2026-11-03 09:30:00' WHERE id = ?", latest);
+
+        ChecklistResponse checklist = service.create(ownerId, jobId).checklist();
+
+        assertThat(checklist.deadline()).isEqualTo("2099-11-10");
+        assertThat(checklist.deadlineHasTime()).isFalse();
+        assertThat(checklist.deadlineConfirmed()).isFalse();
+        assertThat(checklist.confirmedAt()).hasToString("2026-11-03T09:30+09:00");
+        assertThat(service.getChecklist(ownerId, checklist.checklistId()).confirmedAt())
+                .isEqualTo(checklist.confirmedAt());
+    }
+
+    @Test
+    void scheduleDeadlineTakesPrecedence() {
+        long sourceItem = insertItem(jobId, "REQUIRED_DOCUMENT", 1, "CONFIRMED", false, confirmed("등본"), "원문");
+        insertDeadlineItem(jobId, false, "{\"dateType\": \"exact_date\", \"startIso\": \"2099-11-10\"}");
+        jdbcTemplate.update(
+                """
+                INSERT INTO schedules (
+                    user_id, job_id, source_item_id, type, name, deadline_at, all_day, created_at, updated_at
+                ) VALUES (?, ?, ?, 'DEADLINE', '마감', '2037-10-09 18:00:00', FALSE,
+                    CURRENT_TIMESTAMP(6), CURRENT_TIMESTAMP(6))
+                """,
+                ownerId, jobId, sourceItem);
+
+        ChecklistResponse checklist = service.create(ownerId, jobId).checklist();
+
+        assertThat(checklist.deadline()).isEqualTo("2037-10-09T18:00:00+09:00");
+        assertThat(checklist.deadlineHasTime()).isTrue();
+        assertThat(checklist.deadlineConfirmed()).isTrue();
+        ChecklistListResponse.Item listed = service.getChecklists(ownerId, 0, 20).items().getFirst();
+        assertThat(listed.deadline()).isEqualTo("2037-10-09T18:00:00+09:00");
+        assertThat(listed.deadlineConfirmed()).isTrue();
+    }
+
+    @Test
+    void checklistWithoutDeadlineHasNullDeadlineFields() {
+        insertItem(jobId, "REQUIRED_DOCUMENT", 1, "CONFIRMED", false, confirmed("등본"), "원문");
+        ChecklistResponse checklist = service.create(ownerId, jobId).checklist();
+        long otherJob = insertJob(ownerId, "second.pdf");
+        insertItem(otherJob, "REQUIRED_DOCUMENT", 1, "CONFIRMED", false, confirmed("통장"), "원문");
+        insertDeadlineItem(otherJob, false, "{\"dateType\": \"exact_date\", \"startIso\": \"2099-11-10\"}");
+        service.create(ownerId, otherJob);
+
+        assertThat(checklist.deadline()).isNull();
+        assertThat(checklist.deadlineHasTime()).isNull();
+        assertThat(checklist.deadlineConfirmed()).isNull();
+        assertThat(service.getChecklists(ownerId, 0, 20).items())
+                .extracting(ChecklistListResponse.Item::jobId, ChecklistListResponse.Item::deadline)
+                .containsExactlyInAnyOrder(
+                        tuple(jobId, null),
+                        tuple(otherJob, "2099-11-10"));
+    }
+
+    /** 다른 문서에 dateType 없는 마감 값({@code normalizedValue: {}})이 있어도 체크리스트 생성·상세·목록이 된다. */
+    @Test
+    void incompleteDeadlineOfAnotherJobDoesNotBreakChecklist() {
+        long otherJob = insertJob(ownerId, "broken.pdf");
+        long broken = insertItem(otherJob, "FINAL_DEADLINE", 1, "DRAFT", false, null, "마감 미정");
+        jdbcTemplate.update(
+                """
+                UPDATE analysis_items SET normalized_value = JSON_OBJECT(),
+                    edited_value = JSON_OBJECT('text', '마감 미정', 'normalizedValue', JSON_OBJECT())
+                WHERE id = ?
+                """,
+                broken);
+        insertItem(jobId, "REQUIRED_DOCUMENT", 1, "CONFIRMED", false, confirmed("등본"), "원문");
+        insertDeadlineItem(jobId, false, "{\"dateType\": \"exact_date\", \"startIso\": \"2099-11-10\"}");
+
+        ChecklistResponse created = service.create(ownerId, jobId).checklist();
+
+        assertThat(created.deadline()).isEqualTo("2099-11-10");
+        assertThat(service.getChecklist(ownerId, created.checklistId()).deadline()).isEqualTo("2099-11-10");
+        assertThat(service.getChecklists(ownerId, 0, 20).items()).extracting(ChecklistListResponse.Item::deadline)
+                .containsExactly("2099-11-10");
+    }
+
+    @Test
     void checklistWithAllItemsDeletedHasZeroCounts() {
         insertItem(jobId, "REQUIRED_DOCUMENT", 1, "CONFIRMED", false, confirmed("등본"), "원문");
         ChecklistResponse created = service.create(ownerId, jobId).checklist();
@@ -326,6 +411,13 @@ class ChecklistServiceTest {
                 """,
                 userId, fileName);
         return jdbcTemplate.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
+    }
+
+    /** 확정하지 않은 최종 마감 항목 */
+    private void insertDeadlineItem(long jobId, boolean excluded, String normalizedValue) {
+        long itemId = insertItem(jobId, "FINAL_DEADLINE", 1, "DRAFT", excluded, null, "마감");
+        jdbcTemplate.update("UPDATE analysis_items SET normalized_value = CAST(? AS JSON) WHERE id = ?",
+                normalizedValue, itemId);
     }
 
     private long insertItem(long jobId, String fieldType, int sortOrder, String confirmationStatus, boolean excluded,

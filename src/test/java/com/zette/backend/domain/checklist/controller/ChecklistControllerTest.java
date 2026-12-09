@@ -105,13 +105,17 @@ class ChecklistControllerTest {
     void listUsesDefaultPage() throws Exception {
         when(checklistService.getChecklists(1L, 0, 20)).thenReturn(new ChecklistListResponse(
                 List.of(new ChecklistListResponse.Item(
-                        5L, 123L, "notice.pdf", 5, 2, OffsetDateTime.parse("2026-11-02T10:05:00+09:00"))),
+                        5L, 123L, "notice.pdf", 5, 2, "2026-11-10", false, false,
+                        OffsetDateTime.parse("2026-11-02T10:05:00+09:00"))),
                 0, 20, 1));
 
         mockMvc.perform(get(URL))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.items[0].totalCount").value(5))
                 .andExpect(jsonPath("$.items[0].completedCount").value(2))
+                .andExpect(jsonPath("$.items[0].deadline").value("2026-11-10"))
+                .andExpect(jsonPath("$.items[0].deadlineHasTime").value(false))
+                .andExpect(jsonPath("$.items[0].deadlineConfirmed").value(false))
                 .andExpect(jsonPath("$.size").value(20))
                 .andExpect(jsonPath("$.totalElements").value(1));
 
@@ -124,7 +128,11 @@ class ChecklistControllerTest {
 
         mockMvc.perform(get(URL + "/5"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.items[0].name").value("주민등록등본"));
+                .andExpect(jsonPath("$.items[0].name").value("주민등록등본"))
+                .andExpect(jsonPath("$.deadline").value("2026-11-10T18:00:00+09:00"))
+                .andExpect(jsonPath("$.deadlineHasTime").value(true))
+                .andExpect(jsonPath("$.deadlineConfirmed").value(true))
+                .andExpect(jsonPath("$.confirmedAt").value("2026-11-02T10:00:00+09:00"));
     }
 
     @Test
@@ -212,6 +220,8 @@ class ChecklistControllerTest {
         return new ChecklistResponse(
                 5L, 123L, "notice.pdf",
                 List.of(new ChecklistItemResponse(21L, 12L, ChecklistSourceType.REQUIRED_DOCUMENT, "주민등록등본", false)),
+                "2026-11-10T18:00:00+09:00", true, true,
+                OffsetDateTime.parse("2026-11-02T10:00:00+09:00"),
                 OffsetDateTime.parse("2026-11-02T10:05:00+09:00"));
     }
 }

@@ -5,12 +5,11 @@ package com.zette.backend.domain.analysis.repository;
  *
  * @param itemCount 제외하지 않은 항목 수 ({@code confirmedCount + unconfirmedCount})
  * @param unconfirmedCount 확정 전({@code DRAFT}, {@code NEEDS_RECONFIRM}) 항목 수
- * @param todoCount 제외하지 않은 "해야 할 일" 항목 수
  */
 public record AnalysisItemCounts(
-        Long jobId, long itemCount, long confirmedCount, long unconfirmedCount, long excludedCount, long todoCount) {
+        Long jobId, long itemCount, long confirmedCount, long unconfirmedCount, long excludedCount) {
 
     public static AnalysisItemCounts empty(Long jobId) {
-        return new AnalysisItemCounts(jobId, 0, 0, 0, 0, 0);
+        return new AnalysisItemCounts(jobId, 0, 0, 0, 0);
     }
 }

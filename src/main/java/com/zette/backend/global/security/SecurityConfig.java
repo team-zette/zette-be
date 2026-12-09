@@ -1,6 +1,7 @@
 package com.zette.backend.global.security;
 
 import com.zette.backend.domain.auth.service.OAuthLoginService;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.Customizer;
@@ -8,8 +9,8 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.web.SecurityFilterChain;
-import org.springframework.security.web.authentication.SavedRequestAwareAuthenticationSuccessHandler;
 import org.springframework.security.web.authentication.SimpleUrlAuthenticationFailureHandler;
+import org.springframework.security.web.authentication.SimpleUrlAuthenticationSuccessHandler;
 import org.springframework.security.web.authentication.logout.CompositeLogoutHandler;
 import org.springframework.security.web.authentication.logout.LogoutHandler;
 import org.springframework.security.web.authentication.logout.SecurityContextLogoutHandler;
@@ -29,18 +30,21 @@ public class SecurityConfig {
     private final AbsoluteSessionExpiryFilter absoluteSessionExpiryFilter;
     private final OAuthLoginService oauthLoginService;
     private final ApiAccessDeniedHandler apiAccessDeniedHandler;
+    private final String frontendUrl;
 
     public SecurityConfig(
             ApiAuthenticationEntryPoint apiAuthenticationEntryPoint,
             GoogleOidcUserService googleOidcUserService,
             AbsoluteSessionExpiryFilter absoluteSessionExpiryFilter,
             OAuthLoginService oauthLoginService,
-            ApiAccessDeniedHandler apiAccessDeniedHandler) {
+            ApiAccessDeniedHandler apiAccessDeniedHandler,
+            @Value("${zette.frontend.url:http://localhost:5173}") String frontendUrl) {
         this.apiAuthenticationEntryPoint = apiAuthenticationEntryPoint;
         this.googleOidcUserService = googleOidcUserService;
         this.absoluteSessionExpiryFilter = absoluteSessionExpiryFilter;
         this.oauthLoginService = oauthLoginService;
         this.apiAccessDeniedHandler = apiAccessDeniedHandler;
+        this.frontendUrl = frontendUrl;
     }
 
     private static final String GOOGLE_AUTHORIZATION_PATH = "/api/auth/google";
@@ -78,9 +82,9 @@ public class SecurityConfig {
                 .oauth2Login(oauth2 -> oauth2
                         .userInfoEndpoint(userInfo -> userInfo.oidcUserService(googleOidcUserService))
                         .successHandler(new SessionAuthenticationSuccessHandler(
-                                new SavedRequestAwareAuthenticationSuccessHandler(), oauthLoginService))
+                                new SimpleUrlAuthenticationSuccessHandler(frontendUrl), oauthLoginService))
                         .failureHandler(new SimpleUrlAuthenticationFailureHandler(
-                                "/login?error=GOOGLE_AUTH_FAILED")))
+                                frontendUrl + "?error=GOOGLE_AUTH_FAILED")))
                 .exceptionHandling(exceptionHandling -> exceptionHandling
                         .defaultAuthenticationEntryPointFor(
                                 apiAuthenticationEntryPoint,

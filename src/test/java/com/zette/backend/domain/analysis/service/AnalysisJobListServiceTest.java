@@ -1,6 +1,7 @@
 package com.zette.backend.domain.analysis.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.zette.backend.domain.analysis.dto.response.AnalysisJobListResponse;
@@ -65,8 +66,30 @@ class AnalysisJobListServiceTest {
         assertThat(item.confirmedCount()).isEqualTo(1);
         assertThat(item.unconfirmedCount()).isEqualTo(3);
         assertThat(item.excludedCount()).isEqualTo(1);
-        assertThat(item.todoCount()).isEqualTo(2);
         assertThat(item.failureCode()).isNull();
+    }
+
+    @Test
+    void todoCountsComeFromChecklist() {
+        long withChecklist = insertJob("checklist.pdf", "SUCCEEDED");
+        long checklistId = insertChecklist(withChecklist);
+        insertChecklistItem(checklistId, withChecklist, true, false);
+        insertChecklistItem(checklistId, withChecklist, false, false);
+        insertChecklistItem(checklistId, withChecklist, false, false);
+        insertChecklistItem(checklistId, withChecklist, true, true);
+        long allDeleted = insertJob("deleted.pdf", "SUCCEEDED");
+        insertChecklistItem(insertChecklist(allDeleted), allDeleted, true, true);
+        long withoutChecklist = insertJob("none.pdf", "SUCCEEDED");
+        // 분석 결과의 "해야 할 일" 항목은 세지 않는다.
+        insertItem(withoutChecklist, "REQUIRED_ACTION", false, "CONFIRMED", null, null);
+
+        AnalysisJobListResponse response = service.getJobs(userId, AnalysisJobListFilter.ALL, null, 0, 20);
+
+        assertThat(response.items()).extracting(Item::jobId, Item::todoCount, Item::todoDoneCount)
+                .containsExactlyInAnyOrder(
+                        tuple(withChecklist, 3L, 1L),
+                        tuple(allDeleted, 0L, 0L),
+                        tuple(withoutChecklist, 0L, 0L));
     }
 
     @Test
@@ -167,6 +190,21 @@ class AnalysisJobListServiceTest {
                 "{\"text\": \"예산 소진 시까지\", \"normalizedValue\": null}");
 
         assertThat(only(service.getJobs(userId, AnalysisJobListFilter.ALL, null, 0, 20)).deadline()).isNull();
+    }
+
+    /** 항목 수정 API가 허용하는 {@code normalizedValue: {}}처럼 dateType이 없어도 목록 전체가 실패하지 않는다. */
+    @Test
+    void deadlineWithoutDateTypeIsIgnored() {
+        long broken = insertJob("broken.pdf", "SUCCEEDED");
+        insertItem(broken, "FINAL_DEADLINE", false, "DRAFT", "{}",
+                "{\"text\": \"마감 미정\", \"normalizedValue\": {}}");
+        long normal = insertJob("normal.pdf", "SUCCEEDED");
+        insertItem(normal, "FINAL_DEADLINE", false, "DRAFT", date("exact_date", today.plusDays(3), null), null);
+
+        AnalysisJobListResponse response = service.getJobs(userId, AnalysisJobListFilter.ALL, null, 0, 20);
+
+        assertThat(response.items()).extracting(Item::jobId, Item::deadline).containsExactlyInAnyOrder(
+                tuple(broken, null), tuple(normal, today.plusDays(3).toString()));
     }
 
     @ParameterizedTest
@@ -312,6 +350,25 @@ class AnalysisJobListServiceTest {
                 ownerId, fileName, status, Timestamp.from(createdAt), Timestamp.from(createdAt.plusSeconds(180)),
                 "PROCESSING".equals(status) ? null : Timestamp.from(createdAt.plusSeconds(60)));
         return jdbcTemplate.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
+    }
+
+    private long insertChecklist(long jobId) {
+        jdbcTemplate.update(
+                "INSERT INTO checklists (user_id, job_id, title, created_at) VALUES (?, ?, '체크리스트', CURRENT_TIMESTAMP(6))",
+                userId, jobId);
+        return jdbcTemplate.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
+    }
+
+    private void insertChecklistItem(long checklistId, long jobId, boolean completed, boolean deleted) {
+        long sourceItemId = insertItem(jobId, "REQUIRED_DOCUMENT", false, "CONFIRMED", null, null);
+        jdbcTemplate.update(
+                """
+                INSERT INTO checklist_items (
+                    checklist_id, source_item_id, name, completed, sort_order, created_at, updated_at, deleted_at
+                ) VALUES (?, ?, '서류', ?, 1, CURRENT_TIMESTAMP(6), CURRENT_TIMESTAMP(6),
+                    IF(?, CURRENT_TIMESTAMP(6), NULL))
+                """,
+                checklistId, sourceItemId, completed, deleted);
     }
 
     private long insertItem(long jobId, String fieldType, boolean excluded, String confirmationStatus,

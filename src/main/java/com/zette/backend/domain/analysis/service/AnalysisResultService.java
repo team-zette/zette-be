@@ -55,7 +55,7 @@ public class AnalysisResultService {
             itemsByField.computeIfAbsent(item.getFieldType(), fieldType -> new ArrayList<>())
                     .add(AnalysisItemResponse.from(item, jsonMapper));
         }
-        return new AnalysisResultResponse(job.getId(), job.getFileName(), AnalysisResultResponse.Fields.of(itemsByField));
+        return AnalysisResultResponse.of(job, AnalysisResultResponse.Fields.of(itemsByField));
     }
 
     /**

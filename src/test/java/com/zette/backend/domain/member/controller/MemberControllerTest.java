@@ -3,13 +3,18 @@ package com.zette.backend.domain.member.controller;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.zette.backend.domain.member.entity.User;
 import com.zette.backend.domain.member.repository.UserRepository;
+import com.zette.backend.domain.member.service.MemberAccountDeletionService;
 import com.zette.backend.global.security.SessionSecurityConstants;
 import jakarta.servlet.http.Cookie;
 import java.nio.charset.StandardCharsets;
@@ -53,6 +58,9 @@ class MemberControllerTest {
 
     @MockitoBean
     private UserRepository userRepository;
+
+    @MockitoBean
+    private MemberAccountDeletionService memberAccountDeletionService;
 
     private final List<String> sessionIds = new ArrayList<>();
 
@@ -149,9 +157,21 @@ class MemberControllerTest {
                 .andExpect(jsonPath("$.paths['/api/me'].get.responses['200'].content['application/json'].schema['$ref']")
                         .value("#/components/schemas/MeResponse"))
                 .andExpect(jsonPath("$.paths['/api/me'].get.responses['401']").exists())
+                .andExpect(jsonPath("$.paths['/api/me'].delete.responses['403']").exists())
                 .andExpect(jsonPath("$.paths['/api/me'].get.parameters").doesNotExist())
                 .andExpect(jsonPath("$.components.schemas.MeResponse.properties.sessionExpiresAt.format")
                         .value("date-time"));
+    }
+
+    @Test
+    void deleteMyAccountReturns204AndInvalidatesCurrentSession() throws Exception {
+        Session session = authenticatedSession(Instant.now().plusSeconds(3600).toEpochMilli());
+
+        mockMvc.perform(delete("/api/me").cookie(cookie(session)).with(csrf()))
+                .andExpect(status().isNoContent());
+
+        verify(memberAccountDeletionService).deleteAccount(eq(1L), eq(session.getId()));
+        assertThat(sessionRepository.findById(session.getId())).isNull();
     }
 
     private void stubUser(String email, String name) {

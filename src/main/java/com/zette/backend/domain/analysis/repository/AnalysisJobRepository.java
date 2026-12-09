@@ -21,6 +21,14 @@ public interface AnalysisJobRepository extends JpaRepository<AnalysisJob, Long> 
     @Query("select j from AnalysisJob j where j.id = :id")
     Optional<AnalysisJob> findByIdForUpdate(Long id);
 
+    /**
+     * 본인의 작업을 잠그고 조회한다. 확정과 체크리스트·일정 생성이 같은 작업 행을 먼저 잠가서, 동시에 와도 차례대로
+     * 처리된다.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select j from AnalysisJob j where j.id = :id and j.userId = :userId")
+    Optional<AnalysisJob> findByIdAndUserIdForUpdate(Long id, Long userId);
+
     @Query("select j.id from AnalysisJob j where j.status = :status and j.deadlineAt <= :now")
     List<Long> findIdsByStatusAndDeadlineReached(AnalysisJobStatus status, Instant now);
 }

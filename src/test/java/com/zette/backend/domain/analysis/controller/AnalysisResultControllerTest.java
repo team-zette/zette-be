@@ -9,21 +9,26 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.zette.backend.domain.analysis.dto.request.UpdateAnalysisItemRequest;
 import com.zette.backend.domain.analysis.dto.response.AnalysisItemResponse;
 import com.zette.backend.domain.analysis.dto.response.AnalysisResultResponse;
+import com.zette.backend.domain.analysis.dto.response.ConfirmAnalysisItemsResponse;
 import com.zette.backend.domain.analysis.entity.AnalysisFieldType;
 import com.zette.backend.domain.analysis.entity.AnalysisItemStatus;
 import com.zette.backend.domain.analysis.entity.ConfirmationStatus;
 import com.zette.backend.domain.analysis.exception.AnalysisErrorCode;
+import com.zette.backend.domain.analysis.service.AnalysisConfirmService;
 import com.zette.backend.domain.analysis.service.AnalysisResultService;
 import com.zette.backend.global.exception.BusinessException;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -42,6 +47,9 @@ class AnalysisResultControllerTest {
 
     @MockitoBean
     private AnalysisResultService analysisResultService;
+
+    @MockitoBean
+    private AnalysisConfirmService analysisConfirmService;
 
     private final JsonMapper jsonMapper = JsonMapper.builder().build();
 
@@ -105,6 +113,42 @@ class AnalysisResultControllerTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
         verifyNoInteractions(analysisResultService);
+    }
+
+    @Test
+    void confirmReturnsConfirmedIds() throws Exception {
+        when(analysisConfirmService.confirm(1L, 123L, List.of(11L, 12L)))
+                .thenReturn(new ConfirmAnalysisItemsResponse(List.of(11L, 12L), 0));
+
+        mockMvc.perform(post("/api/analysis-jobs/123/confirm").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"itemIds\": [11, 12]}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.confirmedItemIds[0]").value(11))
+                .andExpect(jsonPath("$.confirmedItemIds[1]").value(12))
+                .andExpect(jsonPath("$.pendingChangeCount").value(0));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "{}", "{\"itemIds\": []}", "{\"itemIds\": null}", "{\"itemIds\": [null]}", "{\"itemIds\": [0]}",
+            "{\"itemIds\": [\"a\"]}", "{\"itemIds\": 11}", "not json"})
+    void invalidConfirmRequestReturns400(String body) throws Exception {
+        mockMvc.perform(post("/api/analysis-jobs/123/confirm").contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+        verifyNoInteractions(analysisConfirmService);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"ITEM_HAS_NO_VALUE", "RESULT_NOT_READY"})
+    void confirmConflictReturns409(String code) throws Exception {
+        when(analysisConfirmService.confirm(1L, 123L, List.of(11L)))
+                .thenThrow(new BusinessException(AnalysisErrorCode.valueOf(code)));
+
+        mockMvc.perform(post("/api/analysis-jobs/123/confirm").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"itemIds\": [11]}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value(code));
     }
 
     private UpdateAnalysisItemRequest patchAndCapture(String body) throws Exception {

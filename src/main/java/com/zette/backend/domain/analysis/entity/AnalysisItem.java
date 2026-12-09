@@ -137,6 +137,21 @@ public class AnalysisItem {
         this.updatedAt = now.truncatedTo(ChronoUnit.MICROS);
     }
 
+    /**
+     * 현재 값({@code { text, normalizedValue }})을 확정값으로 저장한다. 체크리스트·일정은 이 값을 쓴다.
+     * 제외한 항목은 "제외로 확정"하며 확정값은 {@code null}이다. 이미 확정한 항목이면 아무것도 바꾸지 않는다.
+     */
+    public void confirm(String confirmedValue, Instant now) {
+        if (confirmationStatus == ConfirmationStatus.CONFIRMED) {
+            return;
+        }
+        Instant truncated = now.truncatedTo(ChronoUnit.MICROS);
+        this.confirmedValue = confirmedValue;
+        this.confirmationStatus = ConfirmationStatus.CONFIRMED;
+        this.confirmedAt = truncated;
+        this.updatedAt = truncated;
+    }
+
     public Long getId() {
         return id;
     }
@@ -191,6 +206,10 @@ public class AnalysisItem {
 
     public ConfirmationStatus getConfirmationStatus() {
         return confirmationStatus;
+    }
+
+    public String getConfirmedValue() {
+        return confirmedValue;
     }
 
     public Instant getConfirmedAt() {

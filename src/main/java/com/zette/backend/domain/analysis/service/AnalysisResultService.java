@@ -25,7 +25,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
-/** 분석 결과 조회와 항목 수정·제외. 확정은 별도 API에서 한다. */
+/** 분석 결과 조회와 항목 수정·제외. 확정은 {@link AnalysisConfirmService}에서 한다. */
 @Service
 public class AnalysisResultService {
 

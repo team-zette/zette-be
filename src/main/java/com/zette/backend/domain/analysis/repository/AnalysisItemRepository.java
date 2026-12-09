@@ -4,6 +4,7 @@ import com.zette.backend.domain.analysis.entity.AnalysisFieldType;
 import com.zette.backend.domain.analysis.entity.AnalysisItem;
 import com.zette.backend.domain.analysis.entity.ConfirmationStatus;
 import jakarta.persistence.LockModeType;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -51,4 +52,12 @@ public interface AnalysisItemRepository extends JpaRepository<AnalysisItem, Long
               and exists (select 1 from AnalysisJob j where j.id = i.jobId and j.userId = :userId)
             """)
     Optional<AnalysisItem> findByIdAndOwnerIdForUpdate(Long itemId, Long userId);
+
+    /**
+     * 작업의 항목 중 요청한 항목을 잠가서 조회한다. 확정하는 동안 같은 항목의 수정·확정은 기다린다.
+     * 여러 요청이 서로를 기다리지 않도록 ID 순서로 잠근다.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select i from AnalysisItem i where i.jobId = :jobId and i.id in :itemIds order by i.id")
+    List<AnalysisItem> findByJobIdAndIdInForUpdate(Long jobId, Collection<Long> itemIds);
 }

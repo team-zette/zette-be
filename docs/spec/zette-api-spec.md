@@ -536,12 +536,22 @@
 | 400 | `INVALID_REQUEST` | 빈 목록 또는 이 작업의 항목이 아님 |
 | 401 | `UNAUTHENTICATED` | 미로그인 |
 | 404 | `NOT_FOUND` | 없거나 다른 사용자의 작업 |
-| 409 | `ITEM_EXCLUDED` | 제외된 항목 포함 |
+| 409 | `RESULT_NOT_READY` | [2026-12-08 구현] 분석 중이거나 실패한 작업 (결과 조회와 같음) |
+| ~~409~~ | ~~`ITEM_EXCLUDED`~~ | [2026-12-08 프론트 협의로 삭제] 제외한 항목도 확정 가능 (아래 참고) |
 | 409 | `ITEM_HAS_NO_VALUE` | `NOT_FOUND`, `NOT_APPLICABLE` 항목을 값 입력 없이 확정 |
+
+[2026-12-08 구현]
+- `confirmed_value`는 `{ "text", "normalizedValue" }` 모양 (일정·체크리스트 생성이 읽는 모양). 수정값이 있으면 수정값 그대로, 없으면 `text` = `sourceValue`, `normalizedValue` = AI 구조화 값.
+- 하나라도 오류면 아무것도 확정하지 않음. 같은 ID는 한 번만 처리하고, `confirmedItemIds`는 요청 순서.
+- 이미 확정한 항목은 그대로 두고(`confirmedAt` 유지) `confirmedItemIds`에 포함.
+- `INSUFFICIENT_EVIDENCE` 항목은 값 입력 없이 확정 가능 (명세의 409 대상이 아님).
+- [2026-12-08 프론트 협의] 제외한 항목도 확정 가능 = "제외로 확정". `confirmationStatus`는 `CONFIRMED`, `confirmed_value`는 null이며 체크리스트·일정 생성에서 빠짐. 이미 만든 체크리스트·일정에서 빼는 것은 반영 대기 변경(`DELETE`)으로 사용자 확인 후 처리 (후속 작업).
+- 반영 대기 변경은 아직 만들지 않아 `pendingChangeCount`는 항상 0. 확정해도 기존 체크리스트·일정은 바뀌지 않음.
+- 같은 항목의 수정과 확정이 겹치면 항목 행 잠금으로 순서대로 처리.
 
 - [v2 보충] 제외한 항목은 재확정 시 확정 결과에서 빠짐.
 - [v2 보충] 기존 체크리스트·일정에 영향이 있으면 바로 덮어쓰지 않고 **반영 대기 변경**(`pending_changes`)을 만듦. 그 개수가 `pendingChangeCount`.
-- ERD: 확정 시 `confirmed_value`에 현재 값(`edited_value` 우선, 없으면 `normalized_value`)을 복사. 제외 항목 재확정은 `confirmed_value`를 비우는 안이 있으나 API는 `409`로 막음 → **[협의]**.
+- ERD: 확정 시 `confirmed_value`에 현재 값(`edited_value` 우선, 없으면 `normalized_value`)을 복사. 제외 항목 재확정은 `confirmed_value`를 비우는 안으로 **확정** (2026-12-08 프론트 협의, A안).
 
 ### GET /api/analysis-jobs/{jobId}/pending-changes — 반영 대기 변경 조회 (협의 필요)
 응답 `200` / 오류 `401`, `404`

@@ -13,12 +13,12 @@ import java.util.Set;
 import tools.jackson.databind.JsonNode;
 
 /**
- * 문서 목록에 보여 줄 마감. 날짜만 있으면 {@code date}, 시각까지 있으면 {@code dateTime}을 쓴다.
+ * 문서 목록·체크리스트에 보여 줄 마감. 날짜만 있으면 {@code date}, 시각까지 있으면 {@code dateTime}을 쓴다.
  *
  * <p>분석 항목의 날짜는 일정 생성 코드({@code ScheduleService})와 같은 규칙으로 읽는다. 규칙이 다르면 목록의 마감과
  * 실제로 만들어지는 일정이 달라지므로, 한쪽을 바꾸면 다른 쪽도 같이 바꾼다.
  */
-record AnalysisDeadline(LocalDate date, OffsetDateTime dateTime, boolean confirmed) {
+public record AnalysisDeadline(LocalDate date, OffsetDateTime dateTime, boolean confirmed) {
 
     static final ZoneId SERVICE_TIME_ZONE = ZoneId.of("Asia/Seoul");
 
@@ -68,7 +68,7 @@ record AnalysisDeadline(LocalDate date, OffsetDateTime dateTime, boolean confirm
                 : deadlines.stream().max(Comparator.comparing(AnalysisDeadline::instant));
     }
 
-    boolean hasTime() {
+    public boolean hasTime() {
         return dateTime != null;
     }
 
@@ -85,7 +85,7 @@ record AnalysisDeadline(LocalDate date, OffsetDateTime dateTime, boolean confirm
     }
 
     /** {@code 2026-10-20} 또는 {@code 2026-10-09T18:00:00+09:00} */
-    String apiValue() {
+    public String apiValue() {
         // OffsetDateTime.toString()은 0초면 초를 빼므로, 다른 시각 필드처럼 초까지 쓴다.
         return hasTime() ? DateTimeFormatter.ISO_OFFSET_DATE_TIME.format(dateTime) : date.toString();
     }

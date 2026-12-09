@@ -169,6 +169,6 @@ class AnalysisResultControllerTest {
                 jsonMapper.readTree("{\"dateType\":\"exact_date\",\"startIso\":\"2026-11-10\"}"),
                 "신청은 2026년 11월 10일까지 가능합니다.",
                 jsonMapper.readTree("{\"locatorType\":\"pdf_text\",\"page\":1}"),
-                false, List.of(), null, null, false, ConfirmationStatus.DRAFT, null);
+                false, List.of(), null, null, false, ConfirmationStatus.DRAFT, null, null);
     }
 }

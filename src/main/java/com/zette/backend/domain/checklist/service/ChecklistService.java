@@ -1,5 +1,8 @@
 package com.zette.backend.domain.checklist.service;
 
+import com.zette.backend.domain.analysis.service.AnalysisDeadlineFinder;
+import com.zette.backend.domain.analysis.service.AnalysisDeadline;
+import com.zette.backend.domain.analysis.repository.AnalysisItemRepository;
 import com.zette.backend.domain.checklist.dto.request.UpdateChecklistItemRequest;
 import com.zette.backend.domain.checklist.dto.response.ChecklistItemResponse;
 import com.zette.backend.domain.checklist.dto.response.ChecklistListResponse;
@@ -37,14 +40,20 @@ public class ChecklistService {
     private final ChecklistRepository checklistRepository;
     private final ChecklistItemRepository checklistItemRepository;
     private final ChecklistSourceRepository sourceRepository;
+    private final AnalysisItemRepository analysisItemRepository;
+    private final AnalysisDeadlineFinder deadlineFinder;
 
     public ChecklistService(
             ChecklistRepository checklistRepository,
             ChecklistItemRepository checklistItemRepository,
-            ChecklistSourceRepository sourceRepository) {
+            ChecklistSourceRepository sourceRepository,
+            AnalysisItemRepository analysisItemRepository,
+            AnalysisDeadlineFinder deadlineFinder) {
         this.checklistRepository = checklistRepository;
         this.checklistItemRepository = checklistItemRepository;
         this.sourceRepository = sourceRepository;
+        this.analysisItemRepository = analysisItemRepository;
+        this.deadlineFinder = deadlineFinder;
     }
 
     /**
@@ -100,13 +109,17 @@ public class ChecklistService {
                 ? Map.of()
                 : checklistItemRepository.countByChecklistIds(checklists.map(Checklist::getId).toList()).stream()
                         .collect(Collectors.toMap(ChecklistItemCounts::checklistId, Function.identity()));
+        Map<Long, AnalysisDeadline> deadlines = checklists.isEmpty()
+                ? Map.of()
+                : deadlineFinder.findNearestByJob(userId, Instant.now());
         List<ChecklistListResponse.Item> items = checklists.stream()
                 .map(checklist -> {
                     ChecklistItemCounts count = counts.get(checklist.getId());
                     return ChecklistListResponse.Item.of(
                             checklist,
                             count == null ? 0 : count.totalCount(),
-                            count == null ? 0 : count.completedCount());
+                            count == null ? 0 : count.completedCount(),
+                            deadlines.get(checklist.getJobId()));
                 })
                 .toList();
         return new ChecklistListResponse(items, page, size, checklists.getTotalElements());
@@ -171,7 +184,9 @@ public class ChecklistService {
                 checklist,
                 checklistItemRepository.findViewsByChecklistId(checklist.getId()).stream()
                         .map(ChecklistItemResponse::from)
-                        .toList());
+                        .toList(),
+                deadlineFinder.findNearestByJob(checklist.getUserId(), Instant.now()).get(checklist.getJobId()),
+                analysisItemRepository.findLatestConfirmedAt(checklist.getJobId()));
     }
 
     /** 확정값의 text, 없으면 AI 원문. 둘 다 비어 있으면 만들지 않는다. 255자를 넘으면 자른다. */

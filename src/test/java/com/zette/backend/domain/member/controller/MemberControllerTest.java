@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.jayway.jsonpath.JsonPath;
 import com.zette.backend.domain.member.entity.User;
 import com.zette.backend.domain.member.repository.UserRepository;
 import com.zette.backend.global.security.SessionSecurityConstants;
@@ -68,7 +69,9 @@ class MemberControllerTest {
                     .andExpect(jsonPath("$.userId").value(1))
                     .andExpect(jsonPath("$.email").value("user@example.com"))
                     .andExpect(jsonPath("$.name").value("홍길동"))
-                    .andExpect(jsonPath("$.sessionExpiresAt").value(Instant.ofEpochMilli(expiry).toString()));
+                    .andExpect(result -> assertThat(Instant.parse(JsonPath.read(
+                            result.getResponse().getContentAsString(), "$.sessionExpiresAt")))
+                            .isEqualTo(Instant.ofEpochMilli(expiry)));
         }
         Session stored = sessionRepository.findById(session.getId());
         assertThat((Long) stored.getAttribute(SessionSecurityConstants.ABSOLUTE_EXPIRES_AT_ATTRIBUTE))

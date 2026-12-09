@@ -87,6 +87,8 @@ http://localhost:8080/api/auth/google
 
 로그인 성공 시 Spring Session JDBC에 세션이 저장되고, 로그인 시각부터 8시간이 지나면 요청이 있더라도 세션이 만료됩니다. 로그인 후 같은 브라우저에서 Swagger UI를 열면 세션 쿠키가 전송되므로 보호 API의 GET 요청을 확인할 수 있습니다.
 
+`GET /api/me`는 사용자 정보와 로그인 완료부터 8시간 후의 세션 만료 시각을 반환합니다. `POST /api/auth/logout`은 현재 세션만 폐기하고 세션·CSRF 쿠키를 만료한 뒤 빈 본문으로 `204`를 반환합니다. 로그아웃 이후 기존 쿠키로 보호 API에 접근하면 `401`입니다.
+
 상태를 변경하는 POST·PATCH·DELETE 요청은 CSRF 보호 대상입니다. 브라우저 클라이언트는 `XSRF-TOKEN` 쿠키 값을 `X-XSRF-TOKEN` 요청 헤더로 전달해야 합니다. 로컬 HTTP에서는 `SESSION_COOKIE_SECURE=false`를 사용하고, HTTPS 배포 환경에서는 `true`로 설정합니다.
 
 인증 환경과 전체 회귀 테스트는 다음 명령으로 확인합니다.

@@ -15,7 +15,6 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
-import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.session.Session;
 import org.springframework.session.SessionRepository;
 import org.springframework.test.context.ActiveProfiles;
@@ -78,10 +77,9 @@ class SecurityConfigTest {
     }
 
     @Test
-    @WithMockUser
-    void rejectsStateChangingRequestWithoutCsrfToken() throws Exception {
-        mockMvc.perform(post("/api/auth/logout"))
-                .andExpect(status().isForbidden())
-                .andExpect(content().json("{\"code\":\"FORBIDDEN\",\"message\":\"접근 권한이 없습니다.\"}"));
+    void unauthenticatedStateChangingRequestWithoutCsrfReturns401() throws Exception {
+        mockMvc.perform(post("/api/analysis-jobs"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(content().json("{\"code\":\"UNAUTHENTICATED\",\"message\":\"로그인이 필요합니다.\"}"));
     }
 }

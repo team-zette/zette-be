@@ -1,6 +1,11 @@
 spring:
   application:
     name: zette-be
+  session:
+    store-type: jdbc
+    timeout: 8h
+    jdbc:
+      initialize-schema: never
   servlet:
     multipart:
       max-file-size: 25MB
@@ -8,6 +13,12 @@ spring:
       max-request-size: 26MB
 
 server:
+  servlet:
+    session:
+      cookie:
+        http-only: true
+        secure: ${SESSION_COOKIE_SECURE:false}
+        same-site: lax
   tomcat:
     # 제한을 넘은 요청도 본문을 이만큼 읽고 버려야 연결이 끊기지 않고 413 응답이 전달된다.
     max-swallow-size: 100MB

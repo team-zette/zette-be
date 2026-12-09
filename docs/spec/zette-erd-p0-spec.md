@@ -299,7 +299,7 @@ Kakao 로그인(P3)은 `user_oauth_accounts`를 그대로 사용합니다. `user
 | 묶음 | 메서드 | 경로 | 테이블 |
 |---|---|---|---|
 | 인증 | GET | `/api/auth/google` | 세션 |
-| 인증 | GET | `/api/auth/google/callback` | `users`, `user_oauth_accounts`, 세션 |
+| 인증 | GET | `/login/oauth2/code/google` | `users`, `user_oauth_accounts`, 세션 |
 | 인증 | GET | `/api/auth/kakao` | 세션 |
 | 인증 | GET | `/api/auth/kakao/callback` | `users`, `user_oauth_accounts`, 세션 |
 | 인증 | POST | `/api/auth/logout` | 세션 |

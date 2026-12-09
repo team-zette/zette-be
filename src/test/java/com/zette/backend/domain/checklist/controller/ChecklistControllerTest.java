@@ -24,6 +24,7 @@ import com.zette.backend.domain.checklist.service.ChecklistService;
 import com.zette.backend.domain.checklist.service.ChecklistService.ChecklistCreation;
 import com.zette.backend.global.exception.BusinessException;
 import com.zette.backend.global.exception.CommonErrorCode;
+import com.zette.backend.support.MockMvcTestSecurityConfig;
 import java.time.OffsetDateTime;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -31,7 +32,10 @@ import org.mockito.ArgumentCaptor;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.boot.security.oauth2.client.autoconfigure.servlet.OAuth2ClientWebSecurityAutoConfiguration;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -39,6 +43,8 @@ import org.springframework.test.web.servlet.MockMvc;
 
 @ActiveProfiles("local")
 @WebMvcTest(ChecklistController.class)
+@Import(MockMvcTestSecurityConfig.class)
+@ImportAutoConfiguration(exclude = OAuth2ClientWebSecurityAutoConfiguration.class)
 class ChecklistControllerTest {
 
     private static final String URL = "/api/checklists";

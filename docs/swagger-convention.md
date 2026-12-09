@@ -15,6 +15,7 @@
 | 구분 | P0 v2 예시 | 기록할 내용 |
 | --- | --- | --- |
 | 로그인 | `GET /api/auth/google` | `302` 응답과 리다이렉트 대상, 콜백 성공·실패 흐름 |
+| Google callback | `GET /login/oauth2/code/google` | Google Console redirect URI, 성공 시 세션 발급, 실패 시 `/login?error=GOOGLE_AUTH_FAILED` |
 | 업로드 | `POST /api/analysis-jobs` | `multipart/form-data`, 단일 `file`, 접수 `202`, 크기·형식·혼잡 오류 |
 | 상태 조회 | `GET /api/analysis-jobs/{jobId}` | 소유자만 조회, `200` 본문에 작업 상태와 실패 정보, 미인증·미존재 오류 |
 | 결과 확정 | `POST /api/analysis-jobs/{jobId}/confirm` | 선택한 항목 ID, 제외·값 없음 등 `409` 조건 |
@@ -49,5 +50,7 @@
 - `operationId`는 API 전체에서 유일하게 유지합니다. 예시는 `createAnalysisJob`, `getAnalysisJob`, `confirmAnalysisItems`입니다. 태그는 `Auth`, `Analysis Jobs`, `Checklists`, `Schedules`처럼 사용자가 찾는 기능 단위로 나눕니다.
 - DTO에 필드 의미, 필수 여부, `null` 허용 여부, 범위와 예시를 기록합니다. `PATCH`에서 필드 생략과 명시적 `null`이 다르면 각각 설명합니다. P0 v2에서 `editedValue: null`은 수정값 취소를 뜻합니다.
 - P0 v2의 인증은 HttpOnly 세션 쿠키를 전제로 합니다. 도구 설정에는 구현에서 확정한 쿠키 이름을 사용하고 로그인 공개 경로와 세션 필요 경로를 구분합니다. 로그인 리다이렉트·쿠키, `401`, 소유권 위반 시 P0 v2의 `404`를 함께 확인합니다.
+- Google OAuth 로그인 시작과 callback은 Swagger `Try it out`보다 브라우저 페이지 이동으로 검증합니다. 로컬 redirect URI는 `http://localhost:8080/login/oauth2/code/google`입니다.
+- 세션 인증은 CORS credentials와 CSRF 토큰을 함께 사용합니다. 상태 변경 요청은 `XSRF-TOKEN` 쿠키 값을 `X-XSRF-TOKEN` 헤더로 보내야 하며, `FRONTEND_URL` 외 origin은 허용하지 않습니다.
 - 업로드는 파일 파트 이름·개수·크기 제한·허용 형식을, 응답은 실제 구현의 상태·헤더·본문을 기록합니다. 예시는 합성 파일명과 ID를 사용합니다.
 - API가 바뀌면 프론트 명세, Controller·DTO, 생성된 OpenAPI, 테스트를 같이 확인합니다. 문서 UI 주소와 활성화 환경은 도구 설정이 추가될 때 [README](../README.md)에 기록합니다.

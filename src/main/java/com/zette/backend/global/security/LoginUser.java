@@ -12,8 +12,7 @@ import java.lang.annotation.Target;
  * public ChecklistResponse getChecklist(@LoginUser Long userId, @PathVariable long checklistId) { ... }
  * }</pre>
  *
- * <p>인증 구현 전까지는 {@link LoginUserArgumentResolver}가 설정값(로컬은 1번 사용자)을 넣는다.
- * 인증이 붙으면 리졸버 내부만 세션 기반으로 바꾸고, 이 어노테이션을 쓰는 컨트롤러는 그대로 둔다.
+ * <p>{@link LoginUserArgumentResolver}가 인증된 세션의 내부 사용자 ID를 넣는다.
  */
 @Target(ElementType.PARAMETER)
 @Retention(RetentionPolicy.RUNTIME)

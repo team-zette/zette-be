@@ -227,6 +227,7 @@
       "fileName": "notice.pdf",
       "title": "2026년 청년 월세 지원사업 참여자 모집 공고",
       "status": "SUCCEEDED",
+      "processingStage": null,
       "createdAt": "2026-11-02T10:00:00+09:00",
       "completedAt": "2026-11-02T10:01:12+09:00",
       "failureCode": null,
@@ -274,12 +275,13 @@
 - 실행·재시도 중에는 `PROCESSING`, 전체 마감에 도달하면 `TIMED_OUT`.
 - 응답 `200` / 오류 `401`, `404`.
 - [2026-12-09 추가] `title`: 공고 제목. 분석 성공 후 AI가 찾은 값이며, 분석 전·실패·못 찾은 경우 `null` → 화면에서는 파일명으로 대신 표시.
+- [2026-12-10 추가] `processingStage`: `PROCESSING`일 때의 단계. `QUEUED`(순서 기다리는 중, 실행 중인 시도 없음) / `ANALYZING`(AI 분석 중, 실행 중인 시도 있음). `PROCESSING`이 아니면 `null`. 분석은 동시 실행 1건이라 여러 문서를 연달아 올리면 뒤 문서는 `QUEUED`로 기다림. 목록 응답에도 같은 필드가 있음.
 
 `status` 값 [v2 보충]
 
 | `status` | 의미 | 원본 파일 | 프론트 처리 |
 |---|---|---|---|
-| `PROCESSING` | 대기 또는 분석 중 | 임시 보관 | 분석 중 표시 |
+| `PROCESSING` | 대기 또는 분석 중 (`processingStage`로 구분) | 임시 보관 | 대기·분석 중 표시 |
 | `SUCCEEDED` | 분석 완료 | 삭제됨 | 결과 검토 화면으로 이동 |
 | `FAILED` | 최종 실패 | 삭제됨 | 실패 원인과 재업로드 안내 |
 | `TIMED_OUT` | 3분 초과 | 삭제됨 | 시간초과와 재업로드 안내 |
@@ -288,6 +290,7 @@
 {
   "jobId": 123,
   "status": "PROCESSING",
+  "processingStage": "ANALYZING",
   "fileName": "notice.pdf",
   "title": null,
   "createdAt": "2026-11-02T10:00:00+09:00",
@@ -300,6 +303,7 @@
 {
   "jobId": 123,
   "status": "FAILED",
+  "processingStage": null,
   "fileName": "notice.pdf",
   "title": null,
   "createdAt": "2026-11-02T10:00:00+09:00",

@@ -80,7 +80,8 @@ public class AnalysisRunner {
 
         boolean saved;
         try {
-            saved = recorder.succeed(jobId, attempt.attemptId(), items, response.executionMetadata());
+            saved = recorder.succeed(
+                    jobId, attempt.attemptId(), items, response.documentTitle(), response.executionMetadata());
         } catch (RuntimeException exception) {
             log.error("분석 결과 저장 실패. jobId={} error={}", jobId, exception.getClass().getName());
             failIntegration(jobId, attempt, AiIntegrationErrorCode.RESULT_SAVE_FAILED);

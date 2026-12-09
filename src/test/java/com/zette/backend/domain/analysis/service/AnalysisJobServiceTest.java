@@ -104,6 +104,7 @@ class AnalysisJobServiceTest {
 
         assertThat(response.status()).isEqualTo(AnalysisJobStatus.FAILED);
         assertThat(response.completedAt()).isNotNull();
+        assertThat(response.title()).isNull();
         assertThat(response.failure().code()).isEqualTo(AnalysisFailureCode.DOCUMENT_UNREADABLE);
         assertThat(response.failure().message()).isEqualTo("문서를 읽을 수 없습니다. 다른 파일로 다시 업로드해 주세요.");
         assertThat(response.failure().reuploadGuide()).isEqualTo(ReuploadGuide.USE_DIFFERENT_FILE);

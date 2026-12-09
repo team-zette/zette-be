@@ -106,6 +106,11 @@ erDiagram
 | `created_at` | timestamp | NOT NULL | 작업 접수 시각, 3분 제한 시작 |
 | `deadline_at` | timestamp | NOT NULL | 분석 마감시각, 재시도에도 동일 |
 | `completed_at` | timestamp | NULL 가능 | 작업 종료 시각 |
+| `title` | varchar(255) | NULL 가능 | 공고 제목. AI `document_title`, 못 찾으면 null [V7, 2026-12-09] |
+| `page_count` | int | NULL 가능 | 문서 페이지 수 [V7] |
+| `table_count` | int | NULL 가능 | 인식한 표 수 [V7] |
+| `paragraph_count` | int | NULL 가능 | 분석한 문단 수 [V7] |
+| `ocr_page_count` | int | NULL 가능 | OCR 처리한 페이지 수 [V7] |
 
 인덱스: (`user_id`, `created_at`), (`status`, `deadline_at`)
 

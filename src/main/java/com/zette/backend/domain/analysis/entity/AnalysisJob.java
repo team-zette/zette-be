@@ -1,5 +1,6 @@
 package com.zette.backend.domain.analysis.entity;
 
+import com.zette.backend.domain.analysis.client.dto.AiAnalysisResponse.DocumentStatistics;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -27,6 +28,7 @@ import org.hibernate.type.SqlTypes;
 public class AnalysisJob {
 
     private static final Duration ANALYSIS_TIME_LIMIT = Duration.ofMinutes(3);
+    private static final int MAX_TITLE_LENGTH = 255;
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -70,6 +72,22 @@ public class AnalysisJob {
     @Column(name = "completed_at")
     private Instant completedAt;
 
+    /** 공고 제목. AI가 찾지 못하면 null */
+    @Column(name = "title")
+    private String title;
+
+    @Column(name = "page_count")
+    private Integer pageCount;
+
+    @Column(name = "table_count")
+    private Integer tableCount;
+
+    @Column(name = "paragraph_count")
+    private Integer paragraphCount;
+
+    @Column(name = "ocr_page_count")
+    private Integer ocrPageCount;
+
     protected AnalysisJob() {
     }
 
@@ -95,6 +113,35 @@ public class AnalysisJob {
 
     public void succeed(Instant now) {
         complete(AnalysisJobStatus.SUCCEEDED, now);
+    }
+
+    /**
+     * AI가 알려 준 공고 제목과 문서 통계를 저장한다. 부가 정보라서 값이 이상해도 분석을 실패시키지 않는다.
+     * 제목은 앞뒤 공백을 지우고 비어 있으면 null, 255자를 넘으면 자른다. 통계가 음수면 null로 저장한다.
+     */
+    public void recordDocument(String title, DocumentStatistics statistics) {
+        this.title = normalizeTitle(title);
+        if (statistics != null) {
+            this.pageCount = nonNegative(statistics.pageCount());
+            this.tableCount = nonNegative(statistics.tableCount());
+            this.paragraphCount = nonNegative(statistics.paragraphCount());
+            this.ocrPageCount = nonNegative(statistics.ocrPageCount());
+        }
+    }
+
+    private static String normalizeTitle(String title) {
+        if (title == null || title.isBlank()) {
+            return null;
+        }
+        String stripped = title.strip();
+        if (stripped.codePointCount(0, stripped.length()) <= MAX_TITLE_LENGTH) {
+            return stripped;
+        }
+        return stripped.substring(0, stripped.offsetByCodePoints(0, MAX_TITLE_LENGTH));
+    }
+
+    private static Integer nonNegative(Integer value) {
+        return value == null || value < 0 ? null : value;
     }
 
     public void fail(AnalysisFailureCode failureCode, ReuploadGuide reuploadGuide, Instant now) {
@@ -149,5 +196,25 @@ public class AnalysisJob {
 
     public Instant getCompletedAt() {
         return completedAt;
+    }
+
+    public String getTitle() {
+        return title;
+    }
+
+    public Integer getPageCount() {
+        return pageCount;
+    }
+
+    public Integer getTableCount() {
+        return tableCount;
+    }
+
+    public Integer getParagraphCount() {
+        return paragraphCount;
+    }
+
+    public Integer getOcrPageCount() {
+        return ocrPageCount;
     }
 }

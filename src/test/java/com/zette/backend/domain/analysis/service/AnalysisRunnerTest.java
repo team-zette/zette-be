@@ -97,7 +97,7 @@ class AnalysisRunnerTest {
         started();
         when(client.analyze(any(), any())).thenReturn(success("10", "20"));
         when(resultMapper.toItems(anyLong(), any(), any())).thenReturn(List.of());
-        when(recorder.succeed(anyLong(), anyLong(), any(), any())).thenThrow(new IllegalStateException("test"));
+        when(recorder.succeed(anyLong(), anyLong(), any(), any(), any())).thenThrow(new IllegalStateException("test"));
 
         runner.run(JOB_ID);
 
@@ -120,7 +120,7 @@ class AnalysisRunnerTest {
 
     private AiAnalysisResponse success(String jobId, String attemptId) {
         return new AiAnalysisResponse(
-                "1.0.0", "success", new RequestContext(jobId, attemptId), null, null, null);
+                "1.0.0", "success", null, new RequestContext(jobId, attemptId), null, null, null);
     }
 
     private String recordedIntegrationError() {

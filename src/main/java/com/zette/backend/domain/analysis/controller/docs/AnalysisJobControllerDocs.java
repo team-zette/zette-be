@@ -86,7 +86,7 @@ public interface AnalysisJobControllerDocs {
             @Parameter(hidden = true) Long userId,
             @Parameter(description = "상태 필터. ALL, PROCESSING(분석 중), FAILED(분석 실패), UNCONFIRMED(확정 전), CONFIRMED(확정됨)")
             AnalysisJobListFilter filter,
-            @Parameter(description = "파일명 검색어 (대소문자 무시, 100자 이하)") String keyword,
+            @Parameter(description = "파일명·공고 제목 검색어 (대소문자 무시, 100자 이하)") String keyword,
             @Parameter(description = "페이지 번호 (0부터)") int page,
             @Parameter(description = "페이지 크기 (1~100)") int size);
 

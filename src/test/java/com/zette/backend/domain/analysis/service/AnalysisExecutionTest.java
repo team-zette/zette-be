@@ -8,6 +8,8 @@ import static org.mockito.Mockito.when;
 import com.zette.backend.domain.analysis.client.AiAnalysisClient;
 import com.zette.backend.domain.analysis.client.dto.AiAnalysisRequest;
 import com.zette.backend.domain.analysis.client.dto.AiAnalysisResponse;
+import com.zette.backend.domain.analysis.client.dto.AiAnalysisResponse.DocumentStatistics;
+import com.zette.backend.domain.analysis.client.dto.AiAnalysisResponse.ExecutionMetadata;
 import com.zette.backend.domain.analysis.client.dto.AiAnalysisResponse.AiError;
 import com.zette.backend.domain.analysis.client.dto.AiAnalysisResponse.AnalysisResult;
 import com.zette.backend.domain.analysis.client.dto.AiAnalysisResponse.RequestContext;
@@ -99,6 +101,12 @@ class AnalysisExecutionTest {
 
         assertThat(job()).containsEntry("status", "SUCCEEDED").containsEntry("failure_code", null);
         assertThat(job().get("completed_at")).isNotNull();
+        assertThat(job())
+                .containsEntry("title", "2026년 청년 월세 지원사업 참여자 모집 공고")
+                .containsEntry("page_count", 5)
+                .containsEntry("table_count", null)
+                .containsEntry("paragraph_count", 70)
+                .containsEntry("ocr_page_count", 0);
         assertThat(attempt())
                 .containsEntry("status", "SUCCEEDED")
                 .containsEntry("attempt_no", 1)
@@ -139,7 +147,7 @@ class AnalysisExecutionTest {
     })
     void aiFailureIsConverted(String category, boolean requiresReupload, String status, String failureCode,
             String reuploadGuide, String attemptStatus) {
-        aiReturns(request -> new AiAnalysisResponse("1.0.0", "failure", contextOf(request), null,
+        aiReturns(request -> new AiAnalysisResponse("1.0.0", "failure", null, contextOf(request), null,
                 new AiError(category, "AI_CODE", true, requiresReupload, category), null));
 
         run();
@@ -157,10 +165,51 @@ class AnalysisExecutionTest {
         assertThat(newStats(status)).isEqualTo(1);
     }
 
+    /** 제목·통계는 부가 정보라서 값이 이상해도 분석은 성공한다. */
+    @Test
+    void unusualTitleAndStatisticsDoNotFailAnalysis() {
+        String longTitle = "가".repeat(300);
+        aiReturns(request -> {
+            AiAnalysisResponse template = template();
+            ExecutionMetadata metadata = template.executionMetadata();
+            return new AiAnalysisResponse(template.resultSchemaVersion(), template.status(), "  " + longTitle + "  ",
+                    contextOf(request), template.analysisResult(), null,
+                    new ExecutionMetadata(metadata.analysisVersion(), metadata.geminiModelId(),
+                            metadata.preprocessingVersion(), metadata.inputTokens(), metadata.stageDurations(),
+                            metadata.totalDurationMs(), new DocumentStatistics(-1, 3, null, 0)));
+        });
+
+        run();
+
+        assertThat(job())
+                .containsEntry("status", "SUCCEEDED")
+                .containsEntry("title", "가".repeat(255))
+                .containsEntry("page_count", null)
+                .containsEntry("table_count", 3)
+                .containsEntry("paragraph_count", null)
+                .containsEntry("ocr_page_count", 0);
+    }
+
+    @Test
+    void blankTitleAndMissingStatisticsAreNull() {
+        aiReturns(request -> {
+            AiAnalysisResponse template = template();
+            return new AiAnalysisResponse(template.resultSchemaVersion(), template.status(), "   ",
+                    contextOf(request), template.analysisResult(), null, null);
+        });
+
+        run();
+
+        assertThat(job())
+                .containsEntry("status", "SUCCEEDED")
+                .containsEntry("title", null)
+                .containsEntry("page_count", null);
+    }
+
     @Test
     void resultWithMissingFieldIsNotSaved() {
         aiReturns(request -> new AiAnalysisResponse(
-                "1.0.0", "success", contextOf(request), new AnalysisResult(Map.of()), null, null));
+                "1.0.0", "success", null, contextOf(request), new AnalysisResult(Map.of()), null, null));
 
         run();
 
@@ -250,14 +299,19 @@ class AnalysisExecutionTest {
     }
 
     private AiAnalysisResponse success(AiAnalysisRequest request) {
+        AiAnalysisResponse template = template();
+        return new AiAnalysisResponse(template.resultSchemaVersion(), template.status(), template.documentTitle(),
+                contextOf(request), template.analysisResult(), null, template.executionMetadata());
+    }
+
+    private AiAnalysisResponse template() {
         AiAnalysisResponse template;
         try (var json = new ClassPathResource("mock/ai-analysis-success.json").getInputStream()) {
             template = jsonMapper.readValue(json, AiAnalysisResponse.class);
         } catch (IOException exception) {
             throw new UncheckedIOException(exception);
         }
-        return new AiAnalysisResponse(template.resultSchemaVersion(), template.status(), contextOf(request),
-                template.analysisResult(), null, template.executionMetadata());
+        return template;
     }
 
     private RequestContext contextOf(AiAnalysisRequest request) {

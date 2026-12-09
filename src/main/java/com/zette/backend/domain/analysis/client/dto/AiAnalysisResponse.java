@@ -6,11 +6,17 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.PropertyNamingStrategies.SnakeCaseStrategy;
 import tools.jackson.databind.annotation.JsonNaming;
 
-/** AI 응답(계약 0.1.1, 결과 1.0.0). 성공과 실패 모두 HTTP 200이라 {@code status}로 구분한다. */
+/**
+ * AI 응답(계약 0.1.2, 결과 1.0.0). 성공과 실패 모두 HTTP 200이라 {@code status}로 구분한다.
+ * 모르는 필드는 무시한다.
+ *
+ * @param documentTitle 공고 제목. 성공 응답에만 있고, 찾지 못하면 null
+ */
 @JsonNaming(SnakeCaseStrategy.class)
 public record AiAnalysisResponse(
         String resultSchemaVersion,
         String status,
+        String documentTitle,
         RequestContext requestContext,
         AnalysisResult analysisResult,
         AiError error,
@@ -58,6 +64,13 @@ public record AiAnalysisResponse(
             String preprocessingVersion,
             Integer inputTokens,
             JsonNode stageDurations,
-            Long totalDurationMs) {
+            Long totalDurationMs,
+            DocumentStatistics documentStatistics) {
+    }
+
+    /** 문서 통계 (성공 응답). 값은 0 이상 정수이며, 파일 형식상 셀 수 없으면 null이다. */
+    @JsonNaming(SnakeCaseStrategy.class)
+    public record DocumentStatistics(
+            Integer pageCount, Integer tableCount, Integer paragraphCount, Integer ocrPageCount) {
     }
 }

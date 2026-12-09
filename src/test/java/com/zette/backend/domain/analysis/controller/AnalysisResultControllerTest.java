@@ -25,6 +25,7 @@ import com.zette.backend.domain.analysis.service.AnalysisConfirmService;
 import com.zette.backend.domain.analysis.service.AnalysisResultService;
 import com.zette.backend.support.MockMvcTestSecurityConfig;
 import com.zette.backend.global.exception.BusinessException;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -62,11 +63,13 @@ class AnalysisResultControllerTest {
     @Test
     void resultContainsAllSixFields() throws Exception {
         when(analysisResultService.getResult(1L, 123L)).thenReturn(new AnalysisResultResponse(
-                123L, "notice.pdf", AnalysisResultResponse.Fields.of(Map.of(AnalysisFieldType.PERIOD, List.of(item())))));
+                123L, "notice.pdf", OffsetDateTime.parse("2026-11-02T10:01:00+09:00"),
+                AnalysisResultResponse.Fields.of(Map.of(AnalysisFieldType.PERIOD, List.of(item())))));
 
         mockMvc.perform(get("/api/analysis-jobs/123/result"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.jobId").value(123))
+                .andExpect(jsonPath("$.completedAt").value("2026-11-02T10:01:00+09:00"))
                 .andExpect(jsonPath("$.fields.periods[0].itemId").value(11))
                 .andExpect(jsonPath("$.fields.periods[0].normalizedValue.dateType").value("exact_date"))
                 .andExpect(jsonPath("$.fields.periods[0].sourceLocation.locatorType").value("pdf_text"))

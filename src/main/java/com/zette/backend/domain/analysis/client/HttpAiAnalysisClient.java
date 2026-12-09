@@ -3,7 +3,6 @@ package com.zette.backend.domain.analysis.client;
 import com.zette.backend.domain.analysis.client.dto.AiAnalysisRequest;
 import com.zette.backend.domain.analysis.client.dto.AiAnalysisResponse;
 import java.io.FileNotFoundException;
-import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -17,6 +16,10 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -29,7 +32,7 @@ import tools.jackson.databind.json.JsonMapper;
  *
  * <ul>
  *   <li>요청: multipart의 {@code file}(원본 파일명) + {@code metadata}(JSON 문자열)
- *   <li>응답 대기: 작업 마감까지 남은 시간. 마감이 지났으면 호출하지 않는다.
+ *   <li>응답 대기: 작업 마감까지 남은 시간. 마감이 지났으면 호출하지 않는다. 본문을 다 받는 시간까지 포함한다.
  *   <li>HTTP 200: 성공·실패 JSON 모두 그대로 돌려준다 ({@code status}로 구분).
  *   <li>HTTP 400({@code REQUEST_REJECTED}): 파일 형식 불일치 등 → {@link AiIntegrationErrorCode#REQUEST_REJECTED}
  *   <li>그 밖의 상태·연결 실패: {@link AiIntegrationErrorCode#CALL_FAILED}
@@ -68,10 +71,8 @@ public class HttpAiAnalysisClient implements AiAnalysisClient {
 
     @Override
     public AiAnalysisResponse analyze(AiAnalysisRequest request, Path file) {
-        Duration remaining = Duration.between(Instant.now(), request.deadlineAt().toInstant());
-        if (remaining.isNegative() || remaining.isZero()) {
-            throw new AiIntegrationException(AiIntegrationErrorCode.CALL_TIMEOUT);
-        }
+        Instant deadline = request.deadlineAt().toInstant();
+        Duration remaining = remainingUntil(deadline);
 
         String boundary = "zette-" + UUID.randomUUID();
         HttpRequest httpRequest = HttpRequest.newBuilder(analyzeUri)
@@ -81,7 +82,7 @@ public class HttpAiAnalysisClient implements AiAnalysisClient {
                 .POST(multipartBody(boundary, request, file))
                 .build();
 
-        HttpResponse<byte[]> response = send(httpRequest);
+        HttpResponse<byte[]> response = send(httpRequest, deadline);
         int status = response.statusCode();
         if (status == 200) {
             return readResponse(response.body());
@@ -93,18 +94,42 @@ public class HttpAiAnalysisClient implements AiAnalysisClient {
                 : AiIntegrationErrorCode.CALL_FAILED);
     }
 
-    private HttpResponse<byte[]> send(HttpRequest httpRequest) {
+    /**
+     * 요청의 {@code timeout}은 응답 헤더가 올 때까지만 적용된다. 헤더 뒤에 본문이 늦게 오거나 멈춰도 마감에 끝나도록
+     * 응답 전체를 마감까지만 기다리고, 넘으면 요청을 취소한다. (동시 실행 수가 작아 스레드가 묶이면 뒤 작업이 모두 밀린다.)
+     */
+    private HttpResponse<byte[]> send(HttpRequest httpRequest, Instant deadline) {
+        CompletableFuture<HttpResponse<byte[]>> future = httpClient.sendAsync(httpRequest, BodyHandlers.ofByteArray());
         try {
-            return httpClient.send(httpRequest, BodyHandlers.ofByteArray());
-        } catch (HttpTimeoutException exception) {
+            return future.get(remainingUntil(deadline).toNanos(), TimeUnit.NANOSECONDS);
+        } catch (TimeoutException exception) {
+            future.cancel(true);
             throw new AiIntegrationException(AiIntegrationErrorCode.CALL_TIMEOUT);
         } catch (InterruptedException exception) {
+            future.cancel(true);
             Thread.currentThread().interrupt();
             throw new AiIntegrationException(AiIntegrationErrorCode.CALL_INTERRUPTED);
-        } catch (IOException exception) {
-            log.warn("AI 서버 호출 실패. error={}", exception.getClass().getName());
+        } catch (ExecutionException exception) {
+            if (exception.getCause() instanceof HttpTimeoutException) {
+                throw new AiIntegrationException(AiIntegrationErrorCode.CALL_TIMEOUT);
+            }
+            log.warn("AI 서버 호출 실패. error={}", exception.getCause() == null
+                    ? exception.getClass().getName()
+                    : exception.getCause().getClass().getName());
             throw new AiIntegrationException(AiIntegrationErrorCode.CALL_FAILED);
+        } catch (AiIntegrationException exception) {
+            future.cancel(true);
+            throw exception;
         }
+    }
+
+    /** 마감까지 남은 시간. 이미 지났으면 {@code CALL_TIMEOUT}. */
+    private static Duration remainingUntil(Instant deadline) {
+        Duration remaining = Duration.between(Instant.now(), deadline);
+        if (remaining.isNegative() || remaining.isZero()) {
+            throw new AiIntegrationException(AiIntegrationErrorCode.CALL_TIMEOUT);
+        }
+        return remaining;
     }
 
     private AiAnalysisResponse readResponse(byte[] body) {

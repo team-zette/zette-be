@@ -88,7 +88,7 @@
 | 결과 | 처리 |
 |---|---|
 | 성공 | Google 계정과 사용자 연결(`user_oauth_accounts`), 세션 쿠키 발급 후 `302` 서비스 화면 |
-| 취소·실패·`state` 불일치 | 세션을 만들지 않고 `302` `/login?error=GOOGLE_AUTH_FAILED` |
+| 취소·실패·`state` 불일치 | 세션을 만들지 않고 프론트 `FRONTEND_URL?error=GOOGLE_AUTH_FAILED`로 `302` |
 
 ### POST /api/auth/logout — 로그아웃
 - 로그인 필요. 응답 `204` (본문 없음). 오류 `401`.

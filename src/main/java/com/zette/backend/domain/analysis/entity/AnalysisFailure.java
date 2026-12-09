@@ -39,6 +39,17 @@ public record AnalysisFailure(
 
     /** 응답을 받지 못했거나, 받은 응답을 쓸 수 없는 오류. */
     public static AnalysisFailure fromIntegration(AiIntegrationErrorCode code) {
+        if (code == AiIntegrationErrorCode.REQUEST_REJECTED) {
+            // 업로드 검사는 확장자만 보므로, 확장자와 실제 형식이 다른 파일은 AI 서버에서 거절된다.
+            return new AnalysisFailure(
+                    AnalysisFailureCode.INVALID_DOCUMENT,
+                    ReuploadGuide.USE_DIFFERENT_FILE,
+                    null,
+                    code.name(),
+                    false,
+                    true,
+                    null);
+        }
         return new AnalysisFailure(
                 AnalysisFailureCode.ANALYSIS_FAILED,
                 ReuploadGuide.RETRY_SAME_FILE,

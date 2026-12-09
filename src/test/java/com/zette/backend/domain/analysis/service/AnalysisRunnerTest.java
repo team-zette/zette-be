@@ -12,9 +12,12 @@ import static org.mockito.Mockito.when;
 
 import com.zette.backend.domain.analysis.client.AiAnalysisClient;
 import com.zette.backend.domain.analysis.client.AiIntegrationErrorCode;
+import com.zette.backend.domain.analysis.client.AiIntegrationException;
 import com.zette.backend.domain.analysis.client.dto.AiAnalysisResponse;
 import com.zette.backend.domain.analysis.client.dto.AiAnalysisResponse.RequestContext;
 import com.zette.backend.domain.analysis.entity.AnalysisFailure;
+import com.zette.backend.domain.analysis.entity.ReuploadGuide;
+import com.zette.backend.domain.analysis.entity.AnalysisFailureCode;
 import com.zette.backend.domain.analysis.service.AnalysisRecorder.StartedAttempt;
 import java.time.Instant;
 import java.util.List;
@@ -82,6 +85,23 @@ class AnalysisRunnerTest {
         assertThat(recordedIntegrationError()).isEqualTo(AiIntegrationErrorCode.CALL_FAILED.name());
     }
 
+    /** AI 서버가 400으로 거절하면(확장자와 실제 형식이 다름 등) 다른 파일로 다시 올리라고 안내한다. */
+    @Test
+    void rejectedRequestAsksForDifferentFile() {
+        started();
+        when(client.analyze(any(), any()))
+                .thenThrow(new AiIntegrationException(AiIntegrationErrorCode.REQUEST_REJECTED));
+
+        runner.run(JOB_ID);
+
+        AnalysisFailure failure = recordedFailure();
+        assertThat(failure.integrationErrorCode()).isEqualTo(AiIntegrationErrorCode.REQUEST_REJECTED.name());
+        assertThat(failure.failureCode()).isEqualTo(AnalysisFailureCode.INVALID_DOCUMENT);
+        assertThat(failure.reuploadGuide()).isEqualTo(ReuploadGuide.USE_DIFFERENT_FILE);
+        assertThat(failure.requiresReupload()).isTrue();
+        assertThat(failure.retryable()).isFalse();
+    }
+
     @Test
     void missingResponseIsRecorded() {
         started();
@@ -124,8 +144,12 @@ class AnalysisRunnerTest {
     }
 
     private String recordedIntegrationError() {
+        return recordedFailure().integrationErrorCode();
+    }
+
+    private AnalysisFailure recordedFailure() {
         ArgumentCaptor<AnalysisFailure> failure = ArgumentCaptor.forClass(AnalysisFailure.class);
         verify(recorder).fail(eq(JOB_ID), eq(ATTEMPT_ID), failure.capture(), any());
-        return failure.getValue().integrationErrorCode();
+        return failure.getValue();
     }
 }

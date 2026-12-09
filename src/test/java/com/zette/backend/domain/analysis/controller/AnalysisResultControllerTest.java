@@ -63,13 +63,17 @@ class AnalysisResultControllerTest {
     @Test
     void resultContainsAllSixFields() throws Exception {
         when(analysisResultService.getResult(1L, 123L)).thenReturn(new AnalysisResultResponse(
-                123L, "notice.pdf", OffsetDateTime.parse("2026-11-02T10:01:00+09:00"),
+                123L, "notice.pdf", "청년 월세 공고", OffsetDateTime.parse("2026-11-02T10:01:00+09:00"),
+                new AnalysisResultResponse.DocumentStatistics(5, null, 70, 0),
                 AnalysisResultResponse.Fields.of(Map.of(AnalysisFieldType.PERIOD, List.of(item())))));
 
         mockMvc.perform(get("/api/analysis-jobs/123/result"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.jobId").value(123))
                 .andExpect(jsonPath("$.completedAt").value("2026-11-02T10:01:00+09:00"))
+                .andExpect(jsonPath("$.title").value("청년 월세 공고"))
+                .andExpect(jsonPath("$.documentStatistics.pageCount").value(5))
+                .andExpect(jsonPath("$.documentStatistics.tableCount").isEmpty())
                 .andExpect(jsonPath("$.fields.periods[0].itemId").value(11))
                 .andExpect(jsonPath("$.fields.periods[0].normalizedValue.dateType").value("exact_date"))
                 .andExpect(jsonPath("$.fields.periods[0].sourceLocation.locatorType").value("pdf_text"))

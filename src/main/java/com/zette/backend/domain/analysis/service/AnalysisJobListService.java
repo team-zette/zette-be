@@ -59,7 +59,7 @@ public class AnalysisJobListService {
     }
 
     /**
-     * @param keyword 파일명에 포함된 글자 (대소문자 무시). 비어 있으면 검색하지 않는다.
+     * @param keyword 파일명이나 공고 제목에 포함된 글자 (대소문자 무시). 비어 있으면 검색하지 않는다.
      */
     @Transactional(readOnly = true)
     public AnalysisJobListResponse getJobs(
@@ -75,7 +75,7 @@ public class AnalysisJobListService {
 
         Instant now = Instant.now();
         List<Summary> searched = summarize(userId, now).stream()
-                .filter(summary -> summary.job().getFileName().toLowerCase(Locale.ROOT).contains(normalizedKeyword))
+                .filter(summary -> matches(summary.job(), normalizedKeyword))
                 .toList();
         Map<AnalysisJobListFilter, Long> countsByFilter = searched.stream()
                 .collect(Collectors.groupingBy(Summary::category, () -> new EnumMap<>(AnalysisJobListFilter.class),
@@ -117,6 +117,11 @@ public class AnalysisJobListService {
                     deadlines.get(job.getId())));
         }
         return summaries;
+    }
+
+    private static boolean matches(AnalysisJob job, String keyword) {
+        return job.getFileName().toLowerCase(Locale.ROOT).contains(keyword)
+                || (job.getTitle() != null && job.getTitle().toLowerCase(Locale.ROOT).contains(keyword));
     }
 
     private Comparator<Summary> listOrder(Instant now) {
@@ -167,7 +172,7 @@ public class AnalysisJobListService {
 
         Item toItem() {
             return Item.of(
-                    job.getId(), job.getFileName(), job.getStatus(), job.getCreatedAt(), job.getCompletedAt(),
+                    job.getId(), job.getFileName(), job.getTitle(), job.getStatus(), job.getCreatedAt(), job.getCompletedAt(),
                     job.getFailureCode(), counts.itemCount(), counts.confirmedCount(), counts.unconfirmedCount(),
                     counts.excludedCount(), todos.todoCount(), todos.doneCount(), scheduleCount,
                     deadline == null ? null : deadline.apiValue(),

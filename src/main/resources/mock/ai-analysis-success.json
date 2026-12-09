@@ -1,7 +1,8 @@
 {
-  "contract_schema_version": "0.1.1",
+  "contract_schema_version": "0.1.2",
   "result_schema_version": "1.0.0",
   "status": "success",
+  "document_title": "2026년 청년 월세 지원사업 참여자 모집 공고",
   "request_context": {
     "analysis_job_id": "0",
     "attempt_id": "0",
@@ -239,6 +240,12 @@
     "preprocessing_version": "mock-1",
     "input_tokens": 1000,
     "total_duration_ms": 1500,
+    "document_statistics": {
+      "page_count": 5,
+      "table_count": null,
+      "paragraph_count": 70,
+      "ocr_page_count": 0
+    },
     "stage_durations": {
       "input_validation": {
         "status": "completed",

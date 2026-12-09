@@ -256,6 +256,21 @@ class AnalysisJobListServiceTest {
     }
 
     @Test
+    void keywordMatchesFileNameOrTitle() {
+        long byTitle = insertJob("notice.pdf", "SUCCEEDED");
+        jdbcTemplate.update("UPDATE analysis_jobs SET title = '2026년 청년 Housing 지원 공고' WHERE id = ?", byTitle);
+        long byFileName = insertJob("청년 안내.pdf", "SUCCEEDED");
+        insertJob("other.pdf", "SUCCEEDED");
+
+        AnalysisJobListResponse searched = service.getJobs(userId, AnalysisJobListFilter.ALL, "청년", 0, 20);
+        assertThat(searched.items()).extracting(Item::jobId, Item::title).containsExactlyInAnyOrder(
+                tuple(byTitle, "2026년 청년 Housing 지원 공고"), tuple(byFileName, null));
+
+        assertThat(service.getJobs(userId, AnalysisJobListFilter.ALL, "housing", 0, 20).items())
+                .extracting(Item::jobId).containsExactly(byTitle);
+    }
+
+    @Test
     void unconfirmedJobsComeFirstByDeadline() {
         long newestConfirmed = insertJob("confirmed.pdf", "SUCCEEDED");
         insertItem(newestConfirmed, "PERIOD", false, "CONFIRMED", null, null);

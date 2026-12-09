@@ -27,6 +27,7 @@ import tools.jackson.databind.json.JsonMapper;
  *   <li>{@code mock-fail-parsing.pdf}: 실패. {@code parsing} 자리에 input_validation, ocr, inference,
  *       output_validation, internal, timeout을 쓸 수 있다.
  *   <li>{@code mock-slow.pdf}: 20초 뒤 성공 (혼잡 확인용)
+ *   <li>{@code mock-no-title.pdf}: 공고 제목 없이 성공 (파일명 대체 표시 확인용)
  *   <li>{@code mock-no-response.pdf}: 마감까지 응답하지 않음
  *   <li>그 밖의 이름: 2초 뒤 성공
  * </ul>
@@ -73,6 +74,7 @@ public class MockAiAnalysisClient implements AiAnalysisClient {
         return new AiAnalysisResponse(
                 successTemplate.resultSchemaVersion(),
                 successTemplate.status(),
+                request.fileName().contains("mock-no-title") ? null : successTemplate.documentTitle(),
                 context,
                 successTemplate.analysisResult(),
                 null,
@@ -89,6 +91,7 @@ public class MockAiAnalysisClient implements AiAnalysisClient {
         return new AiAnalysisResponse(
                 successTemplate.resultSchemaVersion(),
                 "failure",
+                null,
                 context,
                 null,
                 new AiError(category, code, !requiresReupload, requiresReupload, category),

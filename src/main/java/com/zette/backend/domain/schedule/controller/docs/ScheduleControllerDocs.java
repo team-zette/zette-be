@@ -86,7 +86,12 @@ public interface ScheduleControllerDocs {
     ScheduleResponse updateSchedule(
             @Parameter(hidden = true) Long userId,
             @Parameter(description = "일정 ID") long scheduleId,
-            JsonNode requestBody);
+            JsonNode requestBody,
+            @Parameter(
+                    name = "X-XSRF-TOKEN",
+                    in = ParameterIn.HEADER,
+                    required = true,
+                    description = "브라우저의 XSRF-TOKEN 쿠키 값") String csrfToken);
 
     @Operation(summary = "일정 삭제", description = "내부 일정을 삭제 표시합니다.")
     @ApiResponses({
@@ -98,5 +103,10 @@ public interface ScheduleControllerDocs {
     })
     ResponseEntity<Void> deleteSchedule(
             @Parameter(hidden = true) Long userId,
-            @Parameter(description = "일정 ID") long scheduleId);
+            @Parameter(description = "일정 ID") long scheduleId,
+            @Parameter(
+                    name = "X-XSRF-TOKEN",
+                    in = ParameterIn.HEADER,
+                    required = true,
+                    description = "브라우저의 XSRF-TOKEN 쿠키 값") String csrfToken);
 }

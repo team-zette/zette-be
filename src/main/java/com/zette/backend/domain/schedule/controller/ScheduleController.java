@@ -39,7 +39,7 @@ public class ScheduleController implements ScheduleControllerDocs {
     public ResponseEntity<CreateSchedulesResponse> createSchedules(
             @LoginUser Long userId,
             @Valid @RequestBody CreateSchedulesRequest request,
-            @RequestHeader("X-XSRF-TOKEN") String csrfToken) {
+            @RequestHeader(value = "X-XSRF-TOKEN", required = false) String csrfToken) {
         CreateSchedulesResponse response = scheduleService.createSchedules(userId, request.jobId());
         return ResponseEntity.status(response.created() ? 201 : 200)
                 .body(response);
@@ -59,13 +59,17 @@ public class ScheduleController implements ScheduleControllerDocs {
     public ScheduleResponse updateSchedule(
             @LoginUser Long userId,
             @PathVariable long scheduleId,
-            @RequestBody(required = false) JsonNode requestBody) {
+            @RequestBody(required = false) JsonNode requestBody,
+            @RequestHeader(value = "X-XSRF-TOKEN", required = false) String csrfToken) {
         return scheduleService.updateSchedule(userId, scheduleId, UpdateScheduleRequest.from(requestBody));
     }
 
     @DeleteMapping("/{scheduleId}")
     @Override
-    public ResponseEntity<Void> deleteSchedule(@LoginUser Long userId, @PathVariable long scheduleId) {
+    public ResponseEntity<Void> deleteSchedule(
+            @LoginUser Long userId,
+            @PathVariable long scheduleId,
+            @RequestHeader(value = "X-XSRF-TOKEN", required = false) String csrfToken) {
         scheduleService.deleteSchedule(userId, scheduleId);
         return ResponseEntity.noContent().build();
     }

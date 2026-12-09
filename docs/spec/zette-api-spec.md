@@ -358,7 +358,10 @@
 | `editedValue` | object \| null | 사용자 수정값 `{ text, normalizedValue }` | `edited_value` (json) |
 | `excluded` | boolean | 제외 여부 | |
 | `confirmationStatus` | string | 확정 상태 | `confirmation_status` |
+| `confirmedValue` | object \| null | 마지막으로 확정한 값 `{ text, normalizedValue }`. 확정한 적 없거나 "제외로 확정"이면 null [2026-12-09 추가] | `confirmed_value` (json) |
 | `confirmedAt` | string \| null | 마지막 확정 시각 | |
+
+- [2026-12-09 추가] `confirmedValue`는 재확정이 필요한(`NEEDS_RECONFIRM`) 항목을 이전 확정값으로 되돌릴 때 쓴다. 재확정하기 전까지 이전 값이 그대로 남는다.
 
 > 정확한 칼럼 이름은 `zette-erd-p0-spec.md`의 `analysis_items` 표를 기준으로 하세요. 위 칼럼 칸은 관계도에 나온 것만 적었습니다.
 
@@ -438,6 +441,7 @@
         "editedValue": null,
         "excluded": false,
         "confirmationStatus": "DRAFT",
+        "confirmedValue": null,
         "confirmedAt": null
       }
     ],
@@ -470,6 +474,7 @@
         "editedValue": null,
         "excluded": false,
         "confirmationStatus": "DRAFT",
+        "confirmedValue": null,
         "confirmedAt": null
       }
     ],
@@ -653,9 +658,16 @@
       "completed": false
     }
   ],
+  "deadline": "2026-11-10",
+  "deadlineHasTime": false,
+  "deadlineConfirmed": false,
+  "confirmedAt": "2026-11-02T10:00:00+09:00",
   "createdAt": "2026-11-02T10:05:00+09:00"
 }
 ```
+
+- [2026-12-09 추가] `deadline`, `deadlineHasTime`, `deadlineConfirmed`: 이 문서의 마감. 내 문서 목록(`GET /api/analysis-jobs`)과 같은 값·규칙 (일정으로 만든 마감 우선, 없으면 제외하지 않은 최종 마감 항목의 현재 값, 여러 개면 지나지 않은 것 중 가장 가까운 것). 마감이 없으면 셋 다 null.
+- [2026-12-09 추가] `confirmedAt`: 이 문서에서 마지막으로 항목을 확정한 시각. 확정한 항목이 없으면 null.
 
 | 상태 | 코드 | 의미 |
 |---|---|---|
@@ -681,6 +693,9 @@
       "title": "notice.pdf",
       "totalCount": 5,
       "completedCount": 2,
+      "deadline": "2026-11-10",
+      "deadlineHasTime": false,
+      "deadlineConfirmed": false,
       "createdAt": "2026-11-02T10:05:00+09:00"
     }
   ],
@@ -691,6 +706,7 @@
 ```
 
 - `totalCount`/`completedCount`는 삭제 표시된 항목을 빼고 셈 [2026-12-08 구현].
+- 마감 필드는 상세와 같음 [2026-12-09 추가]. `confirmedAt`은 목록에 없음.
 
 ### GET /api/checklists/{checklistId} — 체크리스트 상세
 - 응답 `200`: 생성 응답과 같은 구조. 오류 `401`, `404`.

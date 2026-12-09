@@ -1,0 +1,224 @@
+package com.zette.backend.domain.analysis.client;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.sun.net.httpserver.HttpServer;
+import com.zette.backend.domain.analysis.client.dto.AiAnalysisRequest;
+import com.zette.backend.domain.analysis.client.dto.AiAnalysisResponse;
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.InetSocketAddress;
+import java.net.ServerSocket;
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.springframework.core.io.ClassPathResource;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/** JDK 내장 HTTP 서버를 가짜 AI 서버로 띄워 실제 HTTP로 확인한다. */
+class HttpAiAnalysisClientTest {
+
+    private static final ZoneOffset KST = ZoneOffset.ofHours(9);
+
+    private final JsonMapper jsonMapper = JsonMapper.builder().build();
+    private final AtomicReference<String> receivedContentType = new AtomicReference<>();
+    private final AtomicReference<byte[]> receivedBody = new AtomicReference<>();
+    private final AtomicInteger callCount = new AtomicInteger();
+
+    @TempDir
+    Path tempDir;
+
+    private HttpServer server;
+    private Path file;
+
+    @BeforeEach
+    void setUp() throws IOException {
+        server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.start();
+        file = Files.write(tempDir.resolve("upload.bin"), "%PDF-1.7 test".getBytes(StandardCharsets.UTF_8));
+    }
+
+    @AfterEach
+    void tearDown() {
+        server.stop(0);
+    }
+
+    @Test
+    void sendsFileAndMetadataAsMultipart() throws IOException {
+        respond(200, successJson(), Duration.ZERO);
+
+        AiAnalysisResponse response = client().analyze(request("청년 \"월세\" 공고.pdf", Duration.ofMinutes(3)), file);
+
+        assertThat(response.isSuccess()).isTrue();
+        assertThat(response.analysisResult().fields()).hasSize(6);
+        assertThat(response.documentTitle()).isEqualTo("2026년 청년 월세 지원사업 참여자 모집 공고");
+
+        String body = new String(receivedBody.get(), StandardCharsets.UTF_8);
+        String boundary = receivedContentType.get().replaceFirst("^multipart/form-data; boundary=", "");
+        assertThat(receivedContentType.get()).startsWith("multipart/form-data; boundary=");
+        assertThat(body)
+                .contains("Content-Disposition: form-data; name=\"file\"; filename=\"청년 \\\"월세\\\" 공고.pdf\"")
+                .contains("%PDF-1.7 test")
+                .endsWith("--" + boundary + "--\r\n");
+
+        String metadataPart = body.substring(
+                body.indexOf("name=\"metadata\""), body.indexOf("--" + boundary, body.indexOf("name=\"metadata\"")));
+        JsonNode metadata = jsonMapper.readTree(metadataPart.substring(metadataPart.indexOf('{')).trim());
+        assertThat(metadata.get("analysis_job_id").asString()).isEqualTo("123");
+        assertThat(metadata.get("attempt_id").asString()).isEqualTo("456");
+        assertThat(metadata.get("result_schema_version").asString()).isEqualTo("1.0.0");
+        assertThat(metadata.get("language").asString()).isEqualTo("ko");
+        assertThat(metadata.get("timezone").asString()).isEqualTo("Asia/Seoul");
+        assertThat(OffsetDateTime.parse(metadata.get("deadline_at").asString()).getOffset()).isEqualTo(KST);
+        assertThat(metadata.has("file_name")).isFalse();
+    }
+
+    @Test
+    void failureJsonIsReturnedAsIs() {
+        respond(200, """
+                {"result_schema_version": "1.0.0", "status": "failure",
+                 "request_context": {"analysis_job_id": "123", "attempt_id": "456"},
+                 "error": {"category": "parsing", "code": "PARSING_FAILED", "message": "원문",
+                           "retryable": false, "requires_reupload": true, "failed_stage": "parsing"}}
+                """, Duration.ZERO);
+
+        AiAnalysisResponse response = client().analyze(request("a.pdf", Duration.ofMinutes(3)), file);
+
+        assertThat(response.isFailure()).isTrue();
+        assertThat(response.error().code()).isEqualTo("PARSING_FAILED");
+    }
+
+    @Test
+    void badRequestIsRejected() {
+        respond(400, "{\"code\": \"REQUEST_REJECTED\", \"message\": \"파일 형식\"}", Duration.ZERO);
+
+        assertIntegrationError(AiIntegrationErrorCode.REQUEST_REJECTED);
+    }
+
+    @Test
+    void serverErrorIsCallFailure() {
+        respond(500, "{\"code\": \"INTERNAL_ERROR\", \"message\": \"오류\"}", Duration.ZERO);
+
+        assertIntegrationError(AiIntegrationErrorCode.CALL_FAILED);
+    }
+
+    @Test
+    void nonJsonResponseIsInvalid() {
+        respond(200, "<html>bad gateway</html>", Duration.ZERO);
+
+        assertIntegrationError(AiIntegrationErrorCode.INVALID_RESPONSE);
+    }
+
+    @Test
+    void waitsOnlyUntilDeadline() {
+        respond(200, successJson(), Duration.ofSeconds(5));
+
+        long started = System.nanoTime();
+        assertThatThrownBy(() -> client().analyze(request("a.pdf", Duration.ofMillis(500)), file))
+                .isInstanceOfSatisfying(AiIntegrationException.class,
+                        exception -> assertThat(exception.errorCode()).isEqualTo(AiIntegrationErrorCode.CALL_TIMEOUT));
+        assertThat(Duration.ofNanos(System.nanoTime() - started)).isLessThan(Duration.ofSeconds(3));
+    }
+
+    @Test
+    void expiredDeadlineIsNotSent() {
+        respond(200, successJson(), Duration.ZERO);
+
+        assertThatThrownBy(() -> client().analyze(request("a.pdf", Duration.ofSeconds(-1)), file))
+                .isInstanceOfSatisfying(AiIntegrationException.class,
+                        exception -> assertThat(exception.errorCode()).isEqualTo(AiIntegrationErrorCode.CALL_TIMEOUT));
+        assertThat(callCount.get()).isZero();
+    }
+
+    @Test
+    void unreachableServerIsCallFailure() throws IOException {
+        int closedPort;
+        try (ServerSocket socket = new ServerSocket(0)) {
+            closedPort = socket.getLocalPort();
+        }
+        HttpAiAnalysisClient client = new HttpAiAnalysisClient(
+                new AiClientProperties("http", URI.create("http://127.0.0.1:" + closedPort), Duration.ofSeconds(1)),
+                jsonMapper);
+
+        assertThatThrownBy(() -> client.analyze(request("a.pdf", Duration.ofMinutes(3)), file))
+                .isInstanceOfSatisfying(AiIntegrationException.class,
+                        exception -> assertThat(exception.errorCode()).isEqualTo(AiIntegrationErrorCode.CALL_FAILED));
+    }
+
+    @Test
+    void missingTempFileIsCallFailure() {
+        respond(200, successJson(), Duration.ZERO);
+
+        assertThatThrownBy(() -> client().analyze(request("a.pdf", Duration.ofMinutes(3)), tempDir.resolve("none")))
+                .isInstanceOfSatisfying(AiIntegrationException.class,
+                        exception -> assertThat(exception.errorCode()).isEqualTo(AiIntegrationErrorCode.CALL_FAILED));
+        assertThat(callCount.get()).isZero();
+    }
+
+    @Test
+    void lineBreaksInFileNameAreRemoved() {
+        assertThat(HttpAiAnalysisClient.quote("a\r\nb\\c\".pdf")).isEqualTo("ab\\\\c\\\".pdf");
+    }
+
+    private void assertIntegrationError(AiIntegrationErrorCode expected) {
+        assertThatThrownBy(() -> client().analyze(request("a.pdf", Duration.ofMinutes(3)), file))
+                .isInstanceOfSatisfying(AiIntegrationException.class,
+                        exception -> assertThat(exception.errorCode()).isEqualTo(expected));
+    }
+
+    private HttpAiAnalysisClient client() {
+        URI baseUrl = URI.create("http://127.0.0.1:" + server.getAddress().getPort());
+        return new HttpAiAnalysisClient(new AiClientProperties("http", baseUrl, Duration.ofSeconds(1)), jsonMapper);
+    }
+
+    private void respond(int status, String body, Duration delay) {
+        server.createContext("/api/v1/analyze", exchange -> {
+            callCount.incrementAndGet();
+            receivedContentType.set(exchange.getRequestHeaders().getFirst("Content-Type"));
+            try (InputStream input = exchange.getRequestBody()) {
+                receivedBody.set(input.readAllBytes());
+            }
+            try {
+                Thread.sleep(delay);
+            } catch (InterruptedException exception) {
+                Thread.currentThread().interrupt();
+            }
+            byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().set("Content-Type", "application/json");
+            try {
+                exchange.sendResponseHeaders(status, bytes.length);
+                exchange.getResponseBody().write(bytes);
+            } catch (IOException ignored) {
+                // 클라이언트가 마감으로 먼저 끊은 경우
+            } finally {
+                exchange.close();
+            }
+        });
+    }
+
+    private String successJson() {
+        try (InputStream json = new ClassPathResource("mock/ai-analysis-success.json").getInputStream()) {
+            return new String(json.readAllBytes(), StandardCharsets.UTF_8);
+        } catch (IOException exception) {
+            throw new IllegalStateException(exception);
+        }
+    }
+
+    private AiAnalysisRequest request(String fileName, Duration untilDeadline) {
+        OffsetDateTime now = OffsetDateTime.now(KST);
+        return new AiAnalysisRequest(
+                "123", "456", now, "1.0.0", "ko", "Asia/Seoul", now.plus(untilDeadline), fileName);
+    }
+}

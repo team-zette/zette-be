@@ -1,0 +1,150 @@
+package com.zette.backend.domain.analysis.client;
+
+import com.zette.backend.domain.analysis.client.dto.AiAnalysisRequest;
+import com.zette.backend.domain.analysis.client.dto.AiAnalysisResponse;
+import java.io.FileNotFoundException;
+import java.io.IOException;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpRequest.BodyPublisher;
+import java.net.http.HttpRequest.BodyPublishers;
+import java.net.http.HttpResponse;
+import java.net.http.HttpResponse.BodyHandlers;
+import java.net.http.HttpTimeoutException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.stereotype.Component;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * AI 분석 서버({@code POST /api/v1/analyze})를 호출한다. {@code zette.ai.mode=http}일 때만 쓴다.
+ *
+ * <ul>
+ *   <li>요청: multipart의 {@code file}(원본 파일명) + {@code metadata}(JSON 문자열)
+ *   <li>응답 대기: 작업 마감까지 남은 시간. 마감이 지났으면 호출하지 않는다.
+ *   <li>HTTP 200: 성공·실패 JSON 모두 그대로 돌려준다 ({@code status}로 구분).
+ *   <li>HTTP 400({@code REQUEST_REJECTED}): 파일 형식 불일치 등 → {@link AiIntegrationErrorCode#REQUEST_REJECTED}
+ *   <li>그 밖의 상태·연결 실패: {@link AiIntegrationErrorCode#CALL_FAILED}
+ * </ul>
+ *
+ * <p>로그에는 HTTP 상태와 오류 종류만 남긴다. 응답 본문에는 원문이 섞일 수 있다.
+ */
+@ConditionalOnProperty(name = "zette.ai.mode", havingValue = "http")
+@Component
+public class HttpAiAnalysisClient implements AiAnalysisClient {
+
+    private static final Logger log = LoggerFactory.getLogger(HttpAiAnalysisClient.class);
+    private static final String ANALYZE_PATH = "/api/v1/analyze";
+    private static final String CRLF = "\r\n";
+    private static final Duration DEFAULT_CONNECT_TIMEOUT = Duration.ofSeconds(5);
+
+    private final HttpClient httpClient;
+    private final URI analyzeUri;
+    private final JsonMapper jsonMapper;
+
+    public HttpAiAnalysisClient(AiClientProperties properties, JsonMapper jsonMapper) {
+        if (properties.baseUrl() == null) {
+            throw new IllegalStateException("zette.ai.mode=http이면 zette.ai.base-url이 필요합니다.");
+        }
+        Duration connectTimeout = properties.connectTimeout() == null
+                ? DEFAULT_CONNECT_TIMEOUT
+                : properties.connectTimeout();
+        this.httpClient = HttpClient.newBuilder()
+                // uvicorn은 HTTP/2 업그레이드를 받지 않는다.
+                .version(HttpClient.Version.HTTP_1_1)
+                .connectTimeout(connectTimeout)
+                .build();
+        this.analyzeUri = properties.baseUrl().resolve(ANALYZE_PATH);
+        this.jsonMapper = jsonMapper;
+    }
+
+    @Override
+    public AiAnalysisResponse analyze(AiAnalysisRequest request, Path file) {
+        Duration remaining = Duration.between(Instant.now(), request.deadlineAt().toInstant());
+        if (remaining.isNegative() || remaining.isZero()) {
+            throw new AiIntegrationException(AiIntegrationErrorCode.CALL_TIMEOUT);
+        }
+
+        String boundary = "zette-" + UUID.randomUUID();
+        HttpRequest httpRequest = HttpRequest.newBuilder(analyzeUri)
+                .timeout(remaining)
+                .header("Content-Type", "multipart/form-data; boundary=" + boundary)
+                .header("Accept", "application/json")
+                .POST(multipartBody(boundary, request, file))
+                .build();
+
+        HttpResponse<byte[]> response = send(httpRequest);
+        int status = response.statusCode();
+        if (status == 200) {
+            return readResponse(response.body());
+        }
+        log.warn("AI 서버 오류 응답. jobId={} attemptId={} status={}",
+                request.analysisJobId(), request.attemptId(), status);
+        throw new AiIntegrationException(status == 400
+                ? AiIntegrationErrorCode.REQUEST_REJECTED
+                : AiIntegrationErrorCode.CALL_FAILED);
+    }
+
+    private HttpResponse<byte[]> send(HttpRequest httpRequest) {
+        try {
+            return httpClient.send(httpRequest, BodyHandlers.ofByteArray());
+        } catch (HttpTimeoutException exception) {
+            throw new AiIntegrationException(AiIntegrationErrorCode.CALL_TIMEOUT);
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            throw new AiIntegrationException(AiIntegrationErrorCode.CALL_INTERRUPTED);
+        } catch (IOException exception) {
+            log.warn("AI 서버 호출 실패. error={}", exception.getClass().getName());
+            throw new AiIntegrationException(AiIntegrationErrorCode.CALL_FAILED);
+        }
+    }
+
+    private AiAnalysisResponse readResponse(byte[] body) {
+        try {
+            return jsonMapper.readValue(body, AiAnalysisResponse.class);
+        } catch (JacksonException exception) {
+            throw new AiIntegrationException(AiIntegrationErrorCode.INVALID_RESPONSE);
+        }
+    }
+
+    private BodyPublisher multipartBody(String boundary, AiAnalysisRequest request, Path file) {
+        String metadata = jsonMapper.writeValueAsString(request);
+        String metadataPart = "--" + boundary + CRLF
+                + "Content-Disposition: form-data; name=\"metadata\"" + CRLF
+                + "Content-Type: application/json; charset=UTF-8" + CRLF
+                + CRLF
+                + metadata + CRLF;
+        // 원본 파일명(한글 포함)을 UTF-8 그대로 보낸다. 브라우저와 같은 방식이며 AI 서버(Starlette)가 UTF-8로 읽는다.
+        String fileHeader = "--" + boundary + CRLF
+                + "Content-Disposition: form-data; name=\"file\"; filename=\"" + quote(request.fileName()) + "\"" + CRLF
+                + "Content-Type: application/octet-stream" + CRLF
+                + CRLF;
+        String closing = CRLF + "--" + boundary + "--" + CRLF;
+        try {
+            return BodyPublishers.concat(
+                    BodyPublishers.ofString(metadataPart, StandardCharsets.UTF_8),
+                    BodyPublishers.ofString(fileHeader, StandardCharsets.UTF_8),
+                    BodyPublishers.ofFile(file),
+                    BodyPublishers.ofString(closing, StandardCharsets.UTF_8));
+        } catch (FileNotFoundException exception) {
+            log.warn("AI에 보낼 임시 파일이 없습니다. jobId={}", request.analysisJobId());
+            throw new AiIntegrationException(AiIntegrationErrorCode.CALL_FAILED);
+        }
+    }
+
+    /** 헤더가 깨지지 않게 따옴표·역슬래시는 이스케이프하고 줄바꿈은 지운다. */
+    static String quote(String fileName) {
+        return fileName.replace("\\", "\\\\")
+                .replace("\"", "\\\"")
+                .replace("\r", "")
+                .replace("\n", "");
+    }
+}

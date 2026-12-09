@@ -15,9 +15,15 @@ import java.time.format.DateTimeParseException;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Optional;
+import java.util.Set;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
 
@@ -148,6 +154,126 @@ public class ScheduleService {
         if (updatedRows == 0) {
             throw notFoundSchedule();
         }
+    }
+
+    /**
+     * 반영 대기 변경용. 분석 항목의 확정값으로 만들 일정 값을 계산만 한다 (일정 생성과 같은 규칙, DB 변경 없음).
+     * 확정 날짜가 없는 등 일정을 만들 수 없으면 empty.
+     */
+    public Optional<ScheduleSyncValue> previewFromConfirmedValue(
+            String fieldType, String sourceValue, String confirmedText, String dateType, String startIso,
+            String endIso) {
+        if (!PERIOD.equals(fieldType) && !FINAL_DEADLINE.equals(fieldType)) {
+            return Optional.empty();
+        }
+        boolean hasName = (confirmedText != null && !confirmedText.isBlank())
+                || (sourceValue != null && !sourceValue.isBlank());
+        if (!hasName) {
+            return Optional.empty();
+        }
+        ScheduleDraft draft = toScheduleDraft(
+                new AnalysisItem(0L, fieldType, sourceValue, confirmedText, dateType, startIso, endIso));
+        if (draft == null) {
+            return Optional.empty();
+        }
+        return Optional.of(new ScheduleSyncValue(
+                draft.type(),
+                draft.name(),
+                format(draft.start(), draft.allDay()),
+                format(draft.end(), draft.allDay()),
+                format(draft.deadlineDateValue(), draft.allDay())));
+    }
+
+    /** 반영 대기 변경용. 분석 항목으로 만든 삭제되지 않은 일정을 잠그고 읽는다. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<ScheduleSyncTarget> findLinkedScheduleForUpdate(long sourceItemId) {
+        return jdbcTemplate.query(
+                        """
+                        SELECT id, job_id, source_item_id, type, name, start_at, end_at, deadline_at, all_day
+                        FROM schedules
+                        WHERE source_item_id = ? AND deleted_at IS NULL
+                        FOR UPDATE
+                        """,
+                        this::toScheduleResponse,
+                        sourceItemId)
+                .stream()
+                .findFirst()
+                .map(schedule -> new ScheduleSyncTarget(schedule.scheduleId(), toSyncValue(schedule)));
+    }
+
+    /** 반영 대기 변경용. 삭제되지 않은 일정을 잠그고 읽는다. 소유자 확인은 호출하는 쪽에서 끝낸 상태다. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<ScheduleSyncValue> findActiveScheduleForUpdate(long scheduleId) {
+        return jdbcTemplate.query(
+                        """
+                        SELECT id, job_id, source_item_id, type, name, start_at, end_at, deadline_at, all_day
+                        FROM schedules
+                        WHERE id = ? AND deleted_at IS NULL
+                        FOR UPDATE
+                        """,
+                        this::toScheduleResponse,
+                        scheduleId)
+                .stream()
+                .findFirst()
+                .map(this::toSyncValue);
+    }
+
+    /** 반영 대기 변경용. 주어진 ID 중 삭제되지 않은 일정 ID. */
+    public Set<Long> findActiveScheduleIds(Collection<Long> scheduleIds) {
+        if (scheduleIds.isEmpty()) {
+            return Set.of();
+        }
+        String placeholders = String.join(", ", Collections.nCopies(scheduleIds.size(), "?"));
+        return new HashSet<>(jdbcTemplate.queryForList(
+                "SELECT id FROM schedules WHERE deleted_at IS NULL AND id IN (" + placeholders + ")",
+                Long.class,
+                scheduleIds.toArray()));
+    }
+
+    /** 반영 대기 변경용. 일정을 주어진 값으로 덮어쓴다 (사용자가 고친 값도 덮어씀). */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void overwriteForSync(long scheduleId, ScheduleSyncValue value) {
+        DateValue start = parseDate(value.startDate());
+        DateValue end = parseDate(value.endDate());
+        DateValue deadline = parseDate(value.deadline());
+        boolean allDay = (start == null || start.allDay())
+                && (end == null || end.allDay())
+                && (deadline == null || deadline.allDay());
+        jdbcTemplate.update(
+                """
+                UPDATE schedules
+                SET type = ?, name = ?, start_at = ?, end_at = ?, deadline_at = ?, all_day = ?,
+                    updated_at = CURRENT_TIMESTAMP(6)
+                WHERE id = ?
+                """,
+                value.type(),
+                value.name(),
+                start == null ? null : start.timestamp(),
+                end == null ? null : end.timestamp(),
+                deadline == null ? null : deadline.timestamp(),
+                allDay,
+                scheduleId);
+    }
+
+    /** 반영 대기 변경용. 일정 삭제 API와 같게 삭제 시각만 기록한다. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void deleteForSync(long scheduleId) {
+        jdbcTemplate.update(
+                """
+                UPDATE schedules
+                SET deleted_at = CURRENT_TIMESTAMP(6), updated_at = CURRENT_TIMESTAMP(6)
+                WHERE id = ? AND deleted_at IS NULL
+                """,
+                scheduleId);
+    }
+
+    private ScheduleSyncValue toSyncValue(ScheduleResponse schedule) {
+        return new ScheduleSyncValue(
+                schedule.type(), schedule.name(), schedule.startDate(), schedule.endDate(), schedule.deadline());
+    }
+
+    private String format(DateValue value, boolean allDay) {
+        return value == null ? null : formatTimestamp(value.timestamp(), allDay);
     }
 
     private AnalysisJob findOwnedJobForUpdate(long userId, long jobId) {
@@ -392,6 +518,10 @@ public class ScheduleService {
         if (timestamp == null) {
             return null;
         }
+        return formatTimestamp(timestamp, allDay);
+    }
+
+    private String formatTimestamp(Timestamp timestamp, boolean allDay) {
         if (allDay) {
             return timestamp.toInstant().atZone(SERVICE_TIME_ZONE).toLocalDate().toString();
         }

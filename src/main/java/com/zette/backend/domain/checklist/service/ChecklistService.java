@@ -2,7 +2,9 @@ package com.zette.backend.domain.checklist.service;
 
 import com.zette.backend.domain.analysis.service.AnalysisDeadlineFinder;
 import com.zette.backend.domain.analysis.service.AnalysisDeadline;
+import com.zette.backend.domain.analysis.entity.AnalysisJob;
 import com.zette.backend.domain.analysis.repository.AnalysisItemRepository;
+import com.zette.backend.domain.analysis.repository.AnalysisJobRepository;
 import com.zette.backend.domain.checklist.dto.request.UpdateChecklistItemRequest;
 import com.zette.backend.domain.checklist.dto.response.ChecklistItemResponse;
 import com.zette.backend.domain.checklist.dto.response.ChecklistListResponse;
@@ -41,6 +43,7 @@ public class ChecklistService {
     private final ChecklistItemRepository checklistItemRepository;
     private final ChecklistSourceRepository sourceRepository;
     private final AnalysisItemRepository analysisItemRepository;
+    private final AnalysisJobRepository analysisJobRepository;
     private final AnalysisDeadlineFinder deadlineFinder;
 
     public ChecklistService(
@@ -48,11 +51,13 @@ public class ChecklistService {
             ChecklistItemRepository checklistItemRepository,
             ChecklistSourceRepository sourceRepository,
             AnalysisItemRepository analysisItemRepository,
+            AnalysisJobRepository analysisJobRepository,
             AnalysisDeadlineFinder deadlineFinder) {
         this.checklistRepository = checklistRepository;
         this.checklistItemRepository = checklistItemRepository;
         this.sourceRepository = sourceRepository;
         this.analysisItemRepository = analysisItemRepository;
+        this.analysisJobRepository = analysisJobRepository;
         this.deadlineFinder = deadlineFinder;
     }
 
@@ -109,6 +114,10 @@ public class ChecklistService {
                 ? Map.of()
                 : checklistItemRepository.countByChecklistIds(checklists.map(Checklist::getId).toList()).stream()
                         .collect(Collectors.toMap(ChecklistItemCounts::checklistId, Function.identity()));
+        // 제목·파일명은 분석 작업 기준 (문서 목록과 같게). 체크리스트는 작업이 지워지면 같이 지워져서 항상 있다.
+        Map<Long, AnalysisJob> jobs = analysisJobRepository.findAllById(checklists.map(Checklist::getJobId).toList())
+                .stream()
+                .collect(Collectors.toMap(AnalysisJob::getId, Function.identity()));
         Map<Long, AnalysisDeadline> deadlines = checklists.isEmpty()
                 ? Map.of()
                 : deadlineFinder.findNearestByJob(userId, Instant.now());
@@ -117,6 +126,7 @@ public class ChecklistService {
                     ChecklistItemCounts count = counts.get(checklist.getId());
                     return ChecklistListResponse.Item.of(
                             checklist,
+                            jobs.get(checklist.getJobId()),
                             count == null ? 0 : count.totalCount(),
                             count == null ? 0 : count.completedCount(),
                             deadlines.get(checklist.getJobId()));
@@ -180,8 +190,11 @@ public class ChecklistService {
     }
 
     private ChecklistResponse toResponse(Checklist checklist) {
+        AnalysisJob job = analysisJobRepository.findById(checklist.getJobId())
+                .orElseThrow(() -> new IllegalStateException("체크리스트의 분석 작업이 없습니다. jobId=" + checklist.getJobId()));
         return ChecklistResponse.of(
                 checklist,
+                job,
                 checklistItemRepository.findViewsByChecklistId(checklist.getId()).stream()
                         .map(ChecklistItemResponse::from)
                         .toList(),

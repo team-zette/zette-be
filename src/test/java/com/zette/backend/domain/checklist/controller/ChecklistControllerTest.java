@@ -1,5 +1,6 @@
 package com.zette.backend.domain.checklist.controller;
 
+import static org.hamcrest.Matchers.nullValue;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -63,7 +64,8 @@ class ChecklistControllerTest {
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.checklistId").value(5))
                 .andExpect(jsonPath("$.jobId").value(123))
-                .andExpect(jsonPath("$.title").value("notice.pdf"))
+                .andExpect(jsonPath("$.title").value("청년 월세 공고"))
+                .andExpect(jsonPath("$.fileName").value("notice.pdf"))
                 .andExpect(jsonPath("$.items[0].itemId").value(21))
                 .andExpect(jsonPath("$.items[0].sourceItemId").value(12))
                 .andExpect(jsonPath("$.items[0].sourceType").value("REQUIRED_DOCUMENT"))
@@ -105,7 +107,7 @@ class ChecklistControllerTest {
     void listUsesDefaultPage() throws Exception {
         when(checklistService.getChecklists(1L, 0, 20)).thenReturn(new ChecklistListResponse(
                 List.of(new ChecklistListResponse.Item(
-                        5L, 123L, "notice.pdf", 5, 2, "2026-11-10", false, false,
+                        5L, 123L, null, "notice.pdf", 5, 2, "2026-11-10", false, false,
                         OffsetDateTime.parse("2026-11-02T10:05:00+09:00"))),
                 0, 20, 1));
 
@@ -113,6 +115,8 @@ class ChecklistControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.items[0].totalCount").value(5))
                 .andExpect(jsonPath("$.items[0].completedCount").value(2))
+                .andExpect(jsonPath("$.items[0].title").value(nullValue()))
+                .andExpect(jsonPath("$.items[0].fileName").value("notice.pdf"))
                 .andExpect(jsonPath("$.items[0].deadline").value("2026-11-10"))
                 .andExpect(jsonPath("$.items[0].deadlineHasTime").value(false))
                 .andExpect(jsonPath("$.items[0].deadlineConfirmed").value(false))
@@ -218,7 +222,7 @@ class ChecklistControllerTest {
 
     private ChecklistResponse checklist() {
         return new ChecklistResponse(
-                5L, 123L, "notice.pdf",
+                5L, 123L, "청년 월세 공고", "notice.pdf",
                 List.of(new ChecklistItemResponse(21L, 12L, ChecklistSourceType.REQUIRED_DOCUMENT, "주민등록등본", false)),
                 "2026-11-10T18:00:00+09:00", true, true,
                 OffsetDateTime.parse("2026-11-02T10:00:00+09:00"),

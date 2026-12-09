@@ -34,6 +34,11 @@ zette:
     retry-after: 30s
     temp-dir: ${java.io.tmpdir}/zette-analysis
     timeout-check-interval: 5s
+  ai:
+    # mock: 목업(로컬 기본값), http: 실제 AI 서버(zette-ai)
+    mode: ${ZETTE_AI_MODE:mock}
+    base-url: ${AI_SERVER_URL:http://127.0.0.1:8001}
+    connect-timeout: 5s
 
 springdoc:
   api-docs:

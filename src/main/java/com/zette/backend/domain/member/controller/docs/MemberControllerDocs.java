@@ -32,6 +32,10 @@ public interface MemberControllerDocs {
             description = "UNAUTHENTICATED",
             content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     @ApiResponse(
+            responseCode = "403",
+            description = "FORBIDDEN (CSRF 토큰 누락 또는 불일치)",
+            content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+    @ApiResponse(
             responseCode = "404",
             description = "NOT_FOUND (사용자를 찾을 수 없음)",
             content = @Content(schema = @Schema(implementation = ErrorResponse.class)))

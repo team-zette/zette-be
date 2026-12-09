@@ -9,7 +9,9 @@ import com.zette.backend.domain.member.entity.User;
 import com.zette.backend.domain.member.repository.UserRepository;
 import com.zette.backend.global.exception.BusinessException;
 import com.zette.backend.global.exception.CommonErrorCode;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import org.springframework.session.FindByIndexNameSessionRepository;
 import org.springframework.session.Session;
 import org.springframework.stereotype.Service;
@@ -57,21 +59,34 @@ public class MemberAccountDeletionService {
                 .map(AnalysisJob::getId)
                 .toList();
         List<String> providerUserIds = oauthAccountRepository.findProviderUserIdsByUserId(userId);
+        Set<String> sessionIds = findSessionIds(currentSessionId, providerUserIds);
 
-        deleteSessions(currentSessionId, providerUserIds);
         userRepository.delete(user);
+        deleteSessionsAfterCommit(sessionIds);
         deleteTemporaryFilesAfterCommit(processingJobIds);
     }
 
-    private void deleteSessions(String currentSessionId, List<String> providerUserIds) {
+    private Set<String> findSessionIds(String currentSessionId, List<String> providerUserIds) {
+        Set<String> sessionIds = new LinkedHashSet<>();
         if (currentSessionId != null) {
-            sessionRepository.deleteById(currentSessionId);
+            sessionIds.add(currentSessionId);
         }
         for (String providerUserId : providerUserIds) {
-            sessionRepository.findByPrincipalName(providerUserId)
-                    .keySet()
-                    .forEach(sessionRepository::deleteById);
+            sessionIds.addAll(sessionRepository.findByPrincipalName(providerUserId).keySet());
         }
+        return sessionIds;
+    }
+
+    private void deleteSessionsAfterCommit(Set<String> sessionIds) {
+        if (sessionIds.isEmpty()) {
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                sessionIds.forEach(sessionRepository::deleteById);
+            }
+        });
     }
 
     private void deleteTemporaryFilesAfterCommit(List<Long> processingJobIds) {

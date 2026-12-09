@@ -157,6 +157,7 @@ class MemberControllerTest {
                 .andExpect(jsonPath("$.paths['/api/me'].get.responses['200'].content['application/json'].schema['$ref']")
                         .value("#/components/schemas/MeResponse"))
                 .andExpect(jsonPath("$.paths['/api/me'].get.responses['401']").exists())
+                .andExpect(jsonPath("$.paths['/api/me'].delete.responses['403']").exists())
                 .andExpect(jsonPath("$.paths['/api/me'].get.parameters").doesNotExist())
                 .andExpect(jsonPath("$.components.schemas.MeResponse.properties.sessionExpiresAt.format")
                         .value("date-time"));

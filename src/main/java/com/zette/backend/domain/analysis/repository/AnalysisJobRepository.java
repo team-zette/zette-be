@@ -16,6 +16,11 @@ public interface AnalysisJobRepository extends JpaRepository<AnalysisJob, Long> 
 
     List<AnalysisJob> findAllByUserId(Long userId);
 
+    /** 회원 탈퇴와 분석 결과 반영이 겹치지 않도록 처리 중인 작업을 잠그고 조회한다. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select j from AnalysisJob j where j.userId = :userId and j.status = :status order by j.id")
+    List<AnalysisJob> findAllByUserIdAndStatusForUpdate(Long userId, AnalysisJobStatus status);
+
     /** 종료 처리(결과 저장, 시간초과)가 겹치지 않도록 작업 행을 잠그고 조회한다. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select j from AnalysisJob j where j.id = :id")

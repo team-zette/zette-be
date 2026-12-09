@@ -2,9 +2,11 @@ package com.zette.backend.domain.analysis.service;
 
 import com.zette.backend.domain.analysis.dto.response.AnalysisJobResponse;
 import com.zette.backend.domain.analysis.dto.response.CreateAnalysisJobResponse;
+import com.zette.backend.domain.analysis.entity.AnalysisAttemptStatus;
 import com.zette.backend.domain.analysis.entity.AnalysisFileType;
 import com.zette.backend.domain.analysis.entity.AnalysisJob;
 import com.zette.backend.domain.analysis.exception.AnalysisErrorCode;
+import com.zette.backend.domain.analysis.repository.AnalysisAttemptRepository;
 import com.zette.backend.domain.analysis.repository.AnalysisJobRepository;
 import com.zette.backend.global.exception.BusinessException;
 import com.zette.backend.global.exception.CommonErrorCode;
@@ -18,16 +20,19 @@ import org.springframework.web.multipart.MultipartFile;
 public class AnalysisJobService {
 
     private final AnalysisJobRepository analysisJobRepository;
+    private final AnalysisAttemptRepository analysisAttemptRepository;
     private final AnalysisFileStorage analysisFileStorage;
     private final AnalysisExecutor analysisExecutor;
     private final TransactionTemplate transactionTemplate;
 
     public AnalysisJobService(
             AnalysisJobRepository analysisJobRepository,
+            AnalysisAttemptRepository analysisAttemptRepository,
             AnalysisFileStorage analysisFileStorage,
             AnalysisExecutor analysisExecutor,
             TransactionTemplate transactionTemplate) {
         this.analysisJobRepository = analysisJobRepository;
+        this.analysisAttemptRepository = analysisAttemptRepository;
         this.analysisFileStorage = analysisFileStorage;
         this.analysisExecutor = analysisExecutor;
         this.transactionTemplate = transactionTemplate;
@@ -64,7 +69,8 @@ public class AnalysisJobService {
     @Transactional(readOnly = true)
     public AnalysisJobResponse getJob(Long userId, long jobId) {
         return analysisJobRepository.findByIdAndUserId(jobId, userId)
-                .map(AnalysisJobResponse::from)
+                .map(job -> AnalysisJobResponse.from(job, job.isProcessing()
+                        && analysisAttemptRepository.existsByJobIdAndStatus(jobId, AnalysisAttemptStatus.RUNNING)))
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.NOT_FOUND, "분석 작업을 찾을 수 없습니다."));
     }
 

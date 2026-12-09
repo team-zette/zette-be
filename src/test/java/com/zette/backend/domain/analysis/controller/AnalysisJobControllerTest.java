@@ -15,6 +15,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.zette.backend.domain.analysis.dto.response.AnalysisJobListResponse;
+import com.zette.backend.domain.analysis.dto.response.AnalysisJobResponse;
+import com.zette.backend.domain.analysis.dto.response.AnalysisProcessingStage;
 import com.zette.backend.domain.analysis.dto.response.CreateAnalysisJobResponse;
 import com.zette.backend.domain.analysis.entity.AnalysisJobStatus;
 import com.zette.backend.domain.analysis.exception.AnalysisErrorCode;
@@ -160,6 +162,18 @@ class AnalysisJobControllerTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
         verifyNoInteractions(analysisJobListService);
+    }
+
+    @Test
+    void jobStatusIncludesProcessingStage() throws Exception {
+        when(analysisJobService.getJob(eq(1L), any(Long.class))).thenReturn(new AnalysisJobResponse(
+                123L, AnalysisJobStatus.PROCESSING, AnalysisProcessingStage.QUEUED, "a.pdf", null,
+                OffsetDateTime.parse("2026-11-02T10:00:00+09:00"), null, null));
+
+        mockMvc.perform(get(URL + "/{jobId}", 123))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("PROCESSING"))
+                .andExpect(jsonPath("$.processingStage").value("QUEUED"));
     }
 
     @Test

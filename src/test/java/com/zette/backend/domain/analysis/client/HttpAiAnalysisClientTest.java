@@ -17,6 +17,8 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
@@ -41,17 +43,22 @@ class HttpAiAnalysisClientTest {
     Path tempDir;
 
     private HttpServer server;
+    private ExecutorService serverThreads;
     private Path file;
 
     @BeforeEach
     void setUp() throws IOException {
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        // 느린 응답을 흉내 내는 핸들러가 서버를 막지 않고, 테스트가 끝나면 바로 멈추게 한다.
+        serverThreads = Executors.newCachedThreadPool();
+        server.setExecutor(serverThreads);
         server.start();
         file = Files.write(tempDir.resolve("upload.bin"), "%PDF-1.7 test".getBytes(StandardCharsets.UTF_8));
     }
 
     @AfterEach
     void tearDown() {
+        serverThreads.shutdownNow();
         server.stop(0);
     }
 
@@ -132,6 +139,61 @@ class HttpAiAnalysisClientTest {
         assertThat(Duration.ofNanos(System.nanoTime() - started)).isLessThan(Duration.ofSeconds(3));
     }
 
+    /** 헤더는 바로 오고 본문이 늦게 와도 마감에 끝난다. (요청 timeout은 헤더까지만 적용된다.) */
+    @Test
+    void slowBodyStopsAtDeadline() {
+        server.createContext("/api/v1/analyze", exchange -> {
+            exchange.getRequestBody().readAllBytes();
+            exchange.sendResponseHeaders(200, 0);
+            exchange.getResponseBody().write("{".getBytes(StandardCharsets.UTF_8));
+            exchange.getResponseBody().flush();
+            sleep(Duration.ofSeconds(5));
+            exchange.close();
+        });
+
+        long started = System.nanoTime();
+        assertThatThrownBy(() -> client().analyze(request("a.pdf", Duration.ofMillis(500)), file))
+                .isInstanceOfSatisfying(AiIntegrationException.class,
+                        exception -> assertThat(exception.errorCode()).isEqualTo(AiIntegrationErrorCode.CALL_TIMEOUT));
+        assertThat(Duration.ofNanos(System.nanoTime() - started)).isLessThan(Duration.ofSeconds(3));
+    }
+
+    /** 서버 종료 등으로 기다리던 스레드가 중단되면 CALL_INTERRUPTED로 끝나고 중단 표시를 남긴다. */
+    @Test
+    void interruptedCallIsReported() throws InterruptedException {
+        respond(200, successJson(), Duration.ofSeconds(5));
+        AtomicReference<Throwable> thrown = new AtomicReference<>();
+        AtomicReference<Boolean> interrupted = new AtomicReference<>();
+        Thread caller = new Thread(() -> {
+            try {
+                client().analyze(request("a.pdf", Duration.ofMinutes(3)), file);
+            } catch (RuntimeException exception) {
+                thrown.set(exception);
+            }
+            interrupted.set(Thread.currentThread().isInterrupted());
+        });
+
+        caller.start();
+        while (callCount.get() == 0 && caller.isAlive()) {
+            Thread.onSpinWait();
+        }
+        caller.interrupt();
+        caller.join(Duration.ofSeconds(3));
+
+        assertThat(caller.isAlive()).isFalse();
+        assertThat(thrown.get()).isInstanceOfSatisfying(AiIntegrationException.class,
+                exception -> assertThat(exception.errorCode()).isEqualTo(AiIntegrationErrorCode.CALL_INTERRUPTED));
+        assertThat(interrupted.get()).isTrue();
+    }
+
+    /** 주소를 잘못 설정한 경우 등. */
+    @Test
+    void notFoundIsCallFailure() {
+        respond(404, "{\"detail\": \"Not Found\"}", Duration.ZERO);
+
+        assertIntegrationError(AiIntegrationErrorCode.CALL_FAILED);
+    }
+
     @Test
     void expiredDeadlineIsNotSent() {
         respond(200, successJson(), Duration.ZERO);
@@ -190,11 +252,7 @@ class HttpAiAnalysisClientTest {
             try (InputStream input = exchange.getRequestBody()) {
                 receivedBody.set(input.readAllBytes());
             }
-            try {
-                Thread.sleep(delay);
-            } catch (InterruptedException exception) {
-                Thread.currentThread().interrupt();
-            }
+            sleep(delay);
             byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
             exchange.getResponseHeaders().set("Content-Type", "application/json");
             try {
@@ -206,6 +264,14 @@ class HttpAiAnalysisClientTest {
                 exchange.close();
             }
         });
+    }
+
+    private static void sleep(Duration delay) {
+        try {
+            Thread.sleep(delay);
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     private String successJson() {

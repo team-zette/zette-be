@@ -676,7 +676,8 @@
 {
   "checklistId": 5,
   "jobId": 123,
-  "title": "notice.pdf",
+  "title": "2026년 청년 월세 지원사업 참여자 모집 공고",
+  "fileName": "notice.pdf",
   "items": [
     {
       "itemId": 21,
@@ -704,7 +705,7 @@
 | 404 | `NOT_FOUND` | 없거나 다른 사용자의 작업 |
 | 409 | `NO_CONFIRMED_ITEMS` | 체크리스트로 만들 확정 항목 없음 |
 
-- `title`은 분석 파일명 (공고 제목은 저장 후 교체 검토).
+- [2026-12-09 변경] `title`은 공고 제목(분석 작업의 `title`), AI가 찾지 못했으면 `null`. `fileName`은 원본 파일명. 문서 목록과 같은 값이며, 화면은 "제목 우선, 없으면 파일명에서 확장자를 뗀 값"으로 표시. (이전: `title`이 파일명) 목록 응답도 같음.
 - 같은 작업으로 동시에 요청해도 체크리스트는 1개만 만들어짐 (작업 행 잠금, 일정 생성과 같은 방식).
 
 ### GET /api/checklists — 체크리스트 목록
@@ -718,7 +719,8 @@
     {
       "checklistId": 5,
       "jobId": 123,
-      "title": "notice.pdf",
+      "title": "2026년 청년 월세 지원사업 참여자 모집 공고",
+      "fileName": "notice.pdf",
       "totalCount": 5,
       "completedCount": 2,
       "deadline": "2026-11-10",

@@ -75,7 +75,7 @@ public class GoogleCalendarIntegrationController implements GoogleCalendarIntegr
             @LoginUser Long userId,
             @PathVariable long scheduleId,
             @Valid @RequestBody CalendarExportRequest request,
-            @RequestHeader("X-XSRF-TOKEN") String csrfToken) {
+            @RequestHeader(value = "X-XSRF-TOKEN", required = false) String csrfToken) {
         GoogleCalendarIntegrationService.ExportOutcome outcome = service.export(userId, scheduleId, request.action());
         return ResponseEntity.status(outcome.created() ? 201 : 200).body(outcome.response());
     }

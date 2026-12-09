@@ -25,6 +25,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -34,8 +35,9 @@ import tools.jackson.databind.json.JsonMapper;
  *   <li>요청: multipart의 {@code file}(원본 파일명) + {@code metadata}(JSON 문자열)
  *   <li>응답 대기: 작업 마감까지 남은 시간. 마감이 지났으면 호출하지 않는다. 본문을 다 받는 시간까지 포함한다.
  *   <li>HTTP 200: 성공·실패 JSON 모두 그대로 돌려준다 ({@code status}로 구분).
- *   <li>HTTP 400({@code REQUEST_REJECTED}): 파일 형식 불일치 등 → {@link AiIntegrationErrorCode#REQUEST_REJECTED}
- *   <li>그 밖의 상태·연결 실패: {@link AiIntegrationErrorCode#CALL_FAILED}
+ *   <li>HTTP 400이고 본문 {@code code}가 {@code REQUEST_REJECTED}: 파일 형식 불일치 등
+ *       → {@link AiIntegrationErrorCode#REQUEST_REJECTED}
+ *   <li>그 밖의 상태(코드가 다르거나 읽을 수 없는 400 포함)·연결 실패: {@link AiIntegrationErrorCode#CALL_FAILED}
  * </ul>
  *
  * <p>로그에는 HTTP 상태와 오류 종류만 남긴다. 응답 본문에는 원문이 섞일 수 있다.
@@ -47,6 +49,7 @@ public class HttpAiAnalysisClient implements AiAnalysisClient {
     private static final Logger log = LoggerFactory.getLogger(HttpAiAnalysisClient.class);
     private static final String ANALYZE_PATH = "/api/v1/analyze";
     private static final String CRLF = "\r\n";
+    private static final String REQUEST_REJECTED_CODE = "REQUEST_REJECTED";
     private static final Duration DEFAULT_CONNECT_TIMEOUT = Duration.ofSeconds(5);
 
     private final HttpClient httpClient;
@@ -87,11 +90,22 @@ public class HttpAiAnalysisClient implements AiAnalysisClient {
         if (status == 200) {
             return readResponse(response.body());
         }
-        log.warn("AI 서버 오류 응답. jobId={} attemptId={} status={}",
-                request.analysisJobId(), request.attemptId(), status);
-        throw new AiIntegrationException(status == 400
+        String code = status == 400 ? errorCode(response.body()) : null;
+        log.warn("AI 서버 오류 응답. jobId={} attemptId={} status={} code={}",
+                request.analysisJobId(), request.attemptId(), status, code);
+        throw new AiIntegrationException(REQUEST_REJECTED_CODE.equals(code)
                 ? AiIntegrationErrorCode.REQUEST_REJECTED
                 : AiIntegrationErrorCode.CALL_FAILED);
+    }
+
+    /** 오류 응답 {@code { code, message }}의 {@code code}. {@code message}는 원문이 섞일 수 있어 읽지 않는다. */
+    private String errorCode(byte[] body) {
+        try {
+            JsonNode code = jsonMapper.readTree(body).get("code");
+            return code != null && code.isString() ? code.asString() : null;
+        } catch (JacksonException exception) {
+            return null;
+        }
     }
 
     /**

@@ -114,6 +114,21 @@ class HttpAiAnalysisClientTest {
         assertIntegrationError(AiIntegrationErrorCode.REQUEST_REJECTED);
     }
 
+    /** 400이어도 REQUEST_REJECTED가 아니면 파일 문제로 보지 않는다. (다른 파일로 업로드 안내를 하지 않음) */
+    @Test
+    void badRequestWithOtherCodeIsCallFailure() {
+        respond(400, "{\"code\": \"INVALID_METADATA\", \"message\": \"metadata\"}", Duration.ZERO);
+
+        assertIntegrationError(AiIntegrationErrorCode.CALL_FAILED);
+    }
+
+    @Test
+    void unreadableBadRequestIsCallFailure() {
+        respond(400, "<html>Bad Request</html>", Duration.ZERO);
+
+        assertIntegrationError(AiIntegrationErrorCode.CALL_FAILED);
+    }
+
     @Test
     void serverErrorIsCallFailure() {
         respond(500, "{\"code\": \"INTERNAL_ERROR\", \"message\": \"오류\"}", Duration.ZERO);

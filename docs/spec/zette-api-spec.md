@@ -229,6 +229,7 @@
       "unconfirmedCount": 3,
       "excludedCount": 1,
       "todoCount": 6,
+      "todoDoneCount": 4,
       "scheduleCount": 2,
       "deadline": "2026-11-10T18:00:00+09:00",
       "deadlineHasTime": true,
@@ -249,7 +250,8 @@
 | `confirmedCount` | `CONFIRMED` 항목 수 |
 | `unconfirmedCount` | 확정 전 항목 수 (`DRAFT`, `NEEDS_RECONFIRM`). 제외 항목은 빼고 셈 |
 | `excludedCount` | 제외한 항목 수 |
-| `todoCount` | "해야 할 일"(`REQUIRED_ACTION`) 항목 수. 제외 항목은 빼고, 확정 여부와 관계없이 셈 |
+| `todoCount` | [2026-12-09 변경] 체크리스트 전체 항목 수 (완료 포함, 삭제한 항목 제외). 체크리스트가 없으면 0. (이전: 분석 결과의 `REQUIRED_ACTION` 항목 수) |
+| `todoDoneCount` | [2026-12-09 추가] 체크리스트에서 완료한 항목 수. 체크리스트가 없으면 0. 화면의 "할 일 2/6 남음" 표시용 |
 | `scheduleCount` | 이 문서로 만든 일정 수 (삭제된 일정 제외) |
 | `deadline` | 날짜만 있으면 `2026-11-10`, 시각까지 있으면 `2026-11-10T18:00:00+09:00`. 없으면 null |
 | `deadlineHasTime` | 마감에 시각이 있는지. 마감이 없으면 null |
@@ -415,11 +417,13 @@
 ### GET /api/analysis-jobs/{jobId}/result — 분석 결과와 근거 조회
 - 항목과 근거를 한 번에 반환. **6개 필드는 항상 있으며 각각 항목이 1개 이상.**
 - 응답 `200`. 오류: `401 UNAUTHENTICATED`, `404 NOT_FOUND`, `409 RESULT_NOT_READY`(분석 완료 전이거나 실패한 작업).
+- [2026-12-09 추가] `completedAt`: 분석 완료 시각 (검토 화면의 "분석 일시"). 상태 조회의 `completedAt`과 같은 값.
 
 ```json
 {
   "jobId": 123,
   "fileName": "notice.pdf",
+  "completedAt": "2026-11-02T10:01:00+09:00",
   "fields": {
     "eligibilityConditions": [
       {

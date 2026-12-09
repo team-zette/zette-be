@@ -4,6 +4,8 @@ import com.zette.backend.domain.analysis.dto.response.AnalysisJobListResponse;
 import com.zette.backend.domain.analysis.dto.response.AnalysisJobListResponse.Counts;
 import com.zette.backend.domain.analysis.dto.response.AnalysisJobListResponse.Item;
 import com.zette.backend.domain.analysis.entity.AnalysisJob;
+import com.zette.backend.domain.analysis.repository.AnalysisChecklistSummaryRepository;
+import com.zette.backend.domain.analysis.repository.AnalysisChecklistSummaryRepository.TodoCounts;
 import com.zette.backend.domain.analysis.repository.AnalysisItemCounts;
 import com.zette.backend.domain.analysis.repository.AnalysisItemRepository;
 import com.zette.backend.domain.analysis.repository.AnalysisJobRepository;
@@ -40,16 +42,19 @@ public class AnalysisJobListService {
     private final AnalysisJobRepository jobRepository;
     private final AnalysisItemRepository itemRepository;
     private final AnalysisScheduleSummaryRepository scheduleRepository;
+    private final AnalysisChecklistSummaryRepository checklistRepository;
     private final AnalysisDeadlineFinder deadlineFinder;
 
     public AnalysisJobListService(
             AnalysisJobRepository jobRepository,
             AnalysisItemRepository itemRepository,
             AnalysisScheduleSummaryRepository scheduleRepository,
+            AnalysisChecklistSummaryRepository checklistRepository,
             AnalysisDeadlineFinder deadlineFinder) {
         this.jobRepository = jobRepository;
         this.itemRepository = itemRepository;
         this.scheduleRepository = scheduleRepository;
+        this.checklistRepository = checklistRepository;
         this.deadlineFinder = deadlineFinder;
     }
 
@@ -99,6 +104,7 @@ public class AnalysisJobListService {
         Map<Long, AnalysisItemCounts> itemCounts = itemRepository.countByUserId(userId).stream()
                 .collect(Collectors.toMap(AnalysisItemCounts::jobId, Function.identity()));
         Map<Long, Long> scheduleCounts = scheduleRepository.countByJob(userId);
+        Map<Long, TodoCounts> todoCounts = checklistRepository.countTodosByJob(userId);
         Map<Long, AnalysisDeadline> deadlines = deadlineFinder.findNearestByJob(userId, now);
 
         List<Summary> summaries = new ArrayList<>();
@@ -106,6 +112,7 @@ public class AnalysisJobListService {
             summaries.add(new Summary(
                     job,
                     itemCounts.getOrDefault(job.getId(), AnalysisItemCounts.empty(job.getId())),
+                    todoCounts.getOrDefault(job.getId(), TodoCounts.NONE),
                     scheduleCounts.getOrDefault(job.getId(), 0L),
                     deadlines.get(job.getId())));
         }
@@ -144,7 +151,9 @@ public class AnalysisJobListService {
         return summary.deadline().isPassed(now) ? 1 : 0;
     }
 
-    private record Summary(AnalysisJob job, AnalysisItemCounts counts, long scheduleCount, AnalysisDeadline deadline) {
+    private record Summary(
+            AnalysisJob job, AnalysisItemCounts counts, TodoCounts todos, long scheduleCount,
+            AnalysisDeadline deadline) {
 
         AnalysisJobListFilter category() {
             return switch (job.getStatus()) {
@@ -160,7 +169,7 @@ public class AnalysisJobListService {
             return Item.of(
                     job.getId(), job.getFileName(), job.getStatus(), job.getCreatedAt(), job.getCompletedAt(),
                     job.getFailureCode(), counts.itemCount(), counts.confirmedCount(), counts.unconfirmedCount(),
-                    counts.excludedCount(), counts.todoCount(), scheduleCount,
+                    counts.excludedCount(), todos.todoCount(), todos.doneCount(), scheduleCount,
                     deadline == null ? null : deadline.apiValue(),
                     deadline == null ? null : deadline.hasTime(),
                     deadline == null ? null : deadline.confirmed());

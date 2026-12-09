@@ -28,7 +28,11 @@ public record AnalysisJobListResponse(
             @Schema(description = "확정한 항목 수", example = "9") long confirmedCount,
             @Schema(description = "확정 전 항목 수 (재확정 필요 포함)", example = "3") long unconfirmedCount,
             @Schema(description = "제외한 항목 수", example = "1") long excludedCount,
-            @Schema(description = "\"해야 할 일\" 항목 수 (제외 항목 빼고)", example = "6") long todoCount,
+            @Schema(
+                    description = "체크리스트 전체 항목 수 (완료 포함, 삭제한 항목 제외). 체크리스트가 없으면 0",
+                    example = "6")
+            long todoCount,
+            @Schema(description = "체크리스트에서 완료한 항목 수. 체크리스트가 없으면 0", example = "4") long todoDoneCount,
             @Schema(description = "이 문서로 만든 일정 수", example = "2") long scheduleCount,
             @Schema(
                     description = "마감. 날짜만 있으면 2026-10-20, 시각까지 있으면 2026-10-09T18:00:00+09:00. 없으면 null",
@@ -47,11 +51,11 @@ public record AnalysisJobListResponse(
         public static Item of(
                 Long jobId, String fileName, AnalysisJobStatus status, Instant createdAt, Instant completedAt,
                 AnalysisFailureCode failureCode, long itemCount, long confirmedCount, long unconfirmedCount,
-                long excludedCount, long todoCount, long scheduleCount,
+                long excludedCount, long todoCount, long todoDoneCount, long scheduleCount,
                 String deadline, Boolean deadlineHasTime, Boolean deadlineConfirmed) {
             return new Item(
                     jobId, fileName, status, ApiDateTime.from(createdAt), ApiDateTime.from(completedAt), failureCode,
-                    itemCount, confirmedCount, unconfirmedCount, excludedCount, todoCount, scheduleCount,
+                    itemCount, confirmedCount, unconfirmedCount, excludedCount, todoCount, todoDoneCount, scheduleCount,
                     deadline, deadlineHasTime, deadlineConfirmed);
         }
     }

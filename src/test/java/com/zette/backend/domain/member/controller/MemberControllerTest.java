@@ -8,19 +8,23 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.jayway.jsonpath.JsonPath;
 import com.zette.backend.domain.member.entity.User;
 import com.zette.backend.domain.member.repository.UserRepository;
 import com.zette.backend.global.security.SessionSecurityConstants;
 import jakarta.servlet.http.Cookie;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -57,10 +61,14 @@ class MemberControllerTest {
         sessionIds.forEach(sessionRepository::deleteById);
     }
 
-    @Test
-    void returnsCurrentUserAndDoesNotExtendExpiryOnRepeatedRequests() throws Exception {
+    @ParameterizedTest
+    @ValueSource(ints = {0, 123, 999})
+    void returnsKoreanTimeInSecondsWithoutChangingStoredExpiry(int millis) throws Exception {
         stubUser("user@example.com", "홍길동");
-        long expiry = Instant.now().plusSeconds(3600).toEpochMilli();
+        Instant expiresAt = Instant.now().plusSeconds(3600).truncatedTo(ChronoUnit.SECONDS).plusMillis(millis);
+        long expiry = expiresAt.toEpochMilli();
+        String expectedExpiry = DateTimeFormatter.ofPattern("uuuu-MM-dd'T'HH:mm:ssXXX")
+                .withZone(ZoneId.of("Asia/Seoul")).format(expiresAt);
         Session session = authenticatedSession(expiry);
 
         for (int i = 0; i < 2; i++) {
@@ -69,9 +77,7 @@ class MemberControllerTest {
                     .andExpect(jsonPath("$.userId").value(1))
                     .andExpect(jsonPath("$.email").value("user@example.com"))
                     .andExpect(jsonPath("$.name").value("홍길동"))
-                    .andExpect(result -> assertThat(Instant.parse(JsonPath.read(
-                            result.getResponse().getContentAsString(), "$.sessionExpiresAt")))
-                            .isEqualTo(Instant.ofEpochMilli(expiry)));
+                    .andExpect(jsonPath("$.sessionExpiresAt").value(expectedExpiry));
         }
         Session stored = sessionRepository.findById(session.getId());
         assertThat((Long) stored.getAttribute(SessionSecurityConstants.ABSOLUTE_EXPIRES_AT_ATTRIBUTE))

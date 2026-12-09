@@ -6,13 +6,16 @@ import com.zette.backend.domain.member.repository.UserRepository;
 import com.zette.backend.global.exception.BusinessException;
 import com.zette.backend.global.exception.CommonErrorCode;
 import java.time.Instant;
-import java.time.ZoneOffset;
+import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @Transactional(readOnly = true)
 public class MemberService {
+
+    private static final ZoneId SERVICE_TIME_ZONE = ZoneId.of("Asia/Seoul");
 
     private final UserRepository userRepository;
 
@@ -24,6 +27,6 @@ public class MemberService {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.UNAUTHENTICATED));
         return new MeResponse(user.getId(), user.getEmail(), user.getName(),
-                sessionExpiresAt.atOffset(ZoneOffset.UTC));
+                sessionExpiresAt.truncatedTo(ChronoUnit.SECONDS).atZone(SERVICE_TIME_ZONE).toOffsetDateTime());
     }
 }

@@ -13,7 +13,7 @@ public record MeResponse(
         @Schema(description = "이름 (제공되지 않으면 null)", example = "홍길동", nullable = true,
                 requiredMode = Schema.RequiredMode.REQUIRED)
         String name,
-        @Schema(description = "로그인 완료부터 8시간 후의 만료 시각. 조회해도 연장되지 않습니다.",
+        @Schema(description = "로그인 완료부터 8시간 후의 만료 시각. 한국 시간(+09:00), 초 단위로 반환하며 조회해도 연장되지 않습니다.",
                 example = "2026-12-09T18:00:00+09:00", requiredMode = Schema.RequiredMode.REQUIRED)
         OffsetDateTime sessionExpiresAt) {
 }

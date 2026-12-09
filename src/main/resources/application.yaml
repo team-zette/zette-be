@@ -34,6 +34,12 @@ zette:
     retry-after: 30s
     temp-dir: ${java.io.tmpdir}/zette-analysis
     timeout-check-interval: 5s
+  ai:
+    # http: 실제 AI 서버(zette-ai), mock: 목업. 목업은 local 프로필에서만 뜨므로 공통 기본값은 http,
+    # local 프로필 기본값은 application-local.yaml에서 mock으로 둔다.
+    mode: ${ZETTE_AI_MODE:http}
+    base-url: ${AI_SERVER_URL:http://127.0.0.1:8001}
+    connect-timeout: 5s
 
 springdoc:
   api-docs:

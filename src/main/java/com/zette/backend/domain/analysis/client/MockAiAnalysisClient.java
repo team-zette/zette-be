@@ -14,6 +14,7 @@ import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Profile;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Component;
@@ -33,6 +34,7 @@ import tools.jackson.databind.json.JsonMapper;
  * </ul>
  */
 @Profile("local")
+@ConditionalOnProperty(name = "zette.ai.mode", havingValue = "mock", matchIfMissing = true)
 @Component
 public class MockAiAnalysisClient implements AiAnalysisClient {
 

@@ -10,7 +10,9 @@
 | 쓰면 안 되는 것 | `docs/schemas/analysis_*.schema.json`, `success_result_contract.md` 등은 아직 배포 전인 `0.2.0`/`1.1.0` 새 계약. 레거시 응답 검증에 쓰지 않음 |
 | 짝 문서 | `zette-api-spec.md` 3~4장, `zette-erd-p0-spec.md` |
 
-> **현재 상태:** AI 저장소에는 HTTP 서버가 아직 없습니다. 분석 진입점 함수(`ai.analysis_execution.execute_document_analysis`)만 있고 `/api/v1/analyze`는 구현 전입니다. 통합 스키마(외부 `$ref` 해소본)도 아직 제공되지 않았습니다. → 백엔드는 **목업 AI 서버**로 먼저 개발해야 합니다 (계약서 9장도 같은 방침).
+> **[2026-12-09 갱신]** AI 팀원이 FastAPI 서버(`POST /api/v1/analyze`, zette-ai PR #14)를 만들었고, 백엔드에 실제 호출 클라이언트(`HttpAiAnalysisClient`)를 추가했습니다. 설정 `zette.ai.mode`(`.env`의 `ZETTE_AI_MODE`)로 고르며 기본값은 `local` 프로필이면 목업(`mock`), 그 밖의 프로필이면 실제 서버(`http`)입니다 (목업은 `local`에서만 뜸). 실제 서버를 쓰려면 `ZETTE_AI_MODE=http`, `AI_SERVER_URL=http://127.0.0.1:8001`로 두고 AI 서버를 먼저 켭니다 (AI 쪽 `GEMINI_API_KEY`, Tesseract 필요, 호출마다 Gemini 사용량 발생). PR #14는 아직 계약 0.1.1이라 `document_title`·`document_statistics`가 오지 않으며, 그동안 제목과 통계는 null로 저장됩니다.
+>
+> (이전 기록) AI 저장소에는 HTTP 서버가 아직 없습니다. 분석 진입점 함수(`ai.analysis_execution.execute_document_analysis`)만 있고 `/api/v1/analyze`는 구현 전입니다. 통합 스키마(외부 `$ref` 해소본)도 아직 제공되지 않았습니다. → 백엔드는 **목업 AI 서버**로 먼저 개발해야 합니다 (계약서 9장도 같은 방침).
 
 ---
 
@@ -20,7 +22,7 @@
 |---|---|
 | 메서드·경로 | `POST /api/v1/analyze` (AI 서버, 내부 전용) |
 | 형식 | `multipart/form-data`, 응답은 JSON |
-| 주소 | 같은 서버의 `127.0.0.1:{포트}` (포트 미정). 외부 공개 금지, Bearer 인증 없음 |
+| 주소 | 같은 서버의 `127.0.0.1:8001` (AI 연동 가이드 기준, `AI_SERVER_URL`로 변경). 외부 공개 금지, Bearer 인증 없음 |
 | 방식 | 동기 호출. 백엔드는 `@Async` + 제한된 스레드 풀(초기 동시 1~2건)에서 호출 |
 
 ### 요청 파트
@@ -62,7 +64,7 @@
 |---|---|---|
 | 성공 JSON (`status: "success"`) | 200 | 스키마 검증 + 작업 상태 확인 후 저장 |
 | 실패 JSON (`status: "failure"`) | **200** | 실패 코드로 바꿔 저장, 재시도 여부 결정 |
-| 요청 거부 (`{ code, message }`, 예 `REQUEST_REJECTED`) | 4xx | 연동 오류 |
+| 요청 거부 (`{ code, message }`, 예 `REQUEST_REJECTED`) | 4xx | 연동 오류. [2026-12-09 구현, 12-10 수정] HTTP 400이고 본문 `code`가 `REQUEST_REJECTED`일 때만 `REQUEST_REJECTED` → 사용자 실패 코드 `INVALID_DOCUMENT` + 다른 파일로 다시 업로드 안내 (AI는 확장자와 실제 파일 형식이 다르면 400을 줌. 백엔드 업로드 검사는 확장자만 봄). 코드가 다르거나 읽을 수 없는 400, 500 `INTERNAL_ERROR`, 그 밖의 상태는 `CALL_FAILED`. **미결:** AI는 metadata 오류 등 모든 400에 같은 `REQUEST_REJECTED`를 쓰므로 파일 문제만 따로 구분하는 코드를 AI에 요청함 (생기면 그 코드만 `INVALID_DOCUMENT`로 좁힘) |
 | 연결 끊김, 응답 없음, JSON이 아님, 5xx | — | 연동 오류 (`analysis_attempts.integration_error_code`) |
 | AI 자체 과부하 | 미정 | 상태코드·형식 미결 |
 
@@ -207,6 +209,8 @@ v2·노션 명세보다 필드가 더 많습니다. JSON 칼럼에 통째로 저
 | 늦은 응답 | 이미 `TIMED_OUT`으로 끝난 작업이나 최신이 아닌 `attempt_id`의 응답은 반영하지 않음 |
 | 연결 종료 | 연결을 끊어도 AI 실행이 멈췄다고 가정하지 않음 |
 | 서버 재시작 | 스케줄러가 `status=PROCESSING AND deadline_at < now`인 작업을 `TIMED_OUT` 처리 (인덱스 `(status, deadline_at)`) |
+
+[2026-12-09 구현] 응답 대기 시간은 호출 직전에 `deadline_at - 지금`으로 정하고, 이미 지났으면 호출하지 않고 `CALL_TIMEOUT`. 연결 제한 시간은 5초(`zette.ai.connect-timeout`). 응답 본문은 로그에 남기지 않고 HTTP 상태만 기록.
 
 미결: 오류별 재시도 횟수·간격, Gemini 내부 재시도, 취소 신호, 동시 실행 한도(측정 후), 대기열 한도.
 

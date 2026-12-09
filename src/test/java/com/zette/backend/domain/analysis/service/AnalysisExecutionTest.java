@@ -5,7 +5,10 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.sun.net.httpserver.HttpServer;
 import com.zette.backend.domain.analysis.client.AiAnalysisClient;
+import com.zette.backend.domain.analysis.client.AiClientProperties;
+import com.zette.backend.domain.analysis.client.HttpAiAnalysisClient;
 import com.zette.backend.domain.analysis.client.dto.AiAnalysisRequest;
 import com.zette.backend.domain.analysis.client.dto.AiAnalysisResponse;
 import com.zette.backend.domain.analysis.client.dto.AiAnalysisResponse.DocumentStatistics;
@@ -16,9 +19,15 @@ import com.zette.backend.domain.analysis.client.dto.AiAnalysisResponse.RequestCo
 import jakarta.persistence.EntityManager;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.net.InetSocketAddress;
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -88,9 +97,47 @@ class AnalysisExecutionTest {
         statsBefore = count("analysis_stats", "1 = 1");
     }
 
+    private Runnable stopServer = () -> { };
+
     @AfterEach
     void fileIsDeleted() {
+        stopServer.run();
         assertThat(fileStorage.pathOf(jobId)).doesNotExist();
+    }
+
+    @Test
+    void successOverHttpIsSaved() throws IOException {
+        String body;
+        try (var json = new ClassPathResource("mock/ai-analysis-success.json").getInputStream()) {
+            body = new String(json.readAllBytes(), StandardCharsets.UTF_8);
+        }
+        aiServerResponds(200, body);
+
+        run();
+
+        assertThat(job()).containsEntry("status", "SUCCEEDED")
+                .containsEntry("title", "2026년 청년 월세 지원사업 참여자 모집 공고");
+        assertThat(attempt()).containsEntry("status", "SUCCEEDED");
+        assertThat(count("analysis_items", "job_id = " + jobId)).isEqualTo(7);
+    }
+
+    /** AI 서버가 400으로 거절하면(확장자와 실제 형식이 다름 등) 다른 파일로 다시 올리라고 안내한다. */
+    @Test
+    void rejectedOverHttpAsksForDifferentFile() {
+        aiServerResponds(400, "{\"code\": \"REQUEST_REJECTED\", \"message\": \"파일 형식\"}");
+
+        run();
+
+        assertThat(job())
+                .containsEntry("status", "FAILED")
+                .containsEntry("failure_code", "INVALID_DOCUMENT")
+                .containsEntry("reupload_guide", "USE_DIFFERENT_FILE");
+        assertThat(attempt())
+                .containsEntry("status", "FAILED")
+                .containsEntry("integration_error_code", "REQUEST_REJECTED")
+                .containsEntry("requires_reupload", true)
+                .containsEntry("retryable", false);
+        assertThat(newStats("FAILED")).isEqualTo(1);
     }
 
     @Test
@@ -291,6 +338,41 @@ class AnalysisExecutionTest {
     private void run() {
         runner.run(jobId);
         sync();
+    }
+
+    /** 목업 대신 실제 HTTP 클라이언트로 가짜 AI 서버를 부른다. 서버는 받은 metadata의 ID를 그대로 돌려준다. */
+    private void aiServerResponds(int status, String body) {
+        HttpServer server;
+        try {
+            server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        } catch (IOException exception) {
+            throw new UncheckedIOException(exception);
+        }
+        server.createContext("/api/v1/analyze", exchange -> {
+            String received = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+            String jobIdValue = jsonValue(received, "analysis_job_id");
+            String attemptIdValue = jsonValue(received, "attempt_id");
+            byte[] bytes = body
+                    .replace("\"analysis_job_id\": \"0\"", "\"analysis_job_id\": \"" + jobIdValue + "\"")
+                    .replace("\"attempt_id\": \"0\"", "\"attempt_id\": \"" + attemptIdValue + "\"")
+                    .getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(status, bytes.length);
+            exchange.getResponseBody().write(bytes);
+            exchange.close();
+        });
+        server.start();
+        stopServer = () -> server.stop(0);
+        HttpAiAnalysisClient httpClient = new HttpAiAnalysisClient(
+                new AiClientProperties("http", URI.create("http://127.0.0.1:" + server.getAddress().getPort()),
+                        Duration.ofSeconds(1)),
+                jsonMapper);
+        when(aiAnalysisClient.analyze(any(), any())).thenAnswer(
+                invocation -> httpClient.analyze(invocation.getArgument(0), invocation.getArgument(1)));
+    }
+
+    private static String jsonValue(String multipartBody, String key) {
+        Matcher matcher = Pattern.compile("\"" + key + "\":\"([^\"]*)\"").matcher(multipartBody);
+        return matcher.find() ? matcher.group(1) : "";
     }
 
     private void aiReturns(Function<AiAnalysisRequest, AiAnalysisResponse> answer) {

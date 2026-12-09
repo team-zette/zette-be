@@ -3,6 +3,9 @@ package com.zette.backend.domain.analysis.service;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.zette.backend.domain.analysis.dto.request.UpdateAnalysisItemRequest;
+import com.zette.backend.domain.checklist.dto.response.ChecklistItemResponse;
+import com.zette.backend.domain.checklist.service.ChecklistService;
+import com.zette.backend.domain.checklist.service.ChecklistService.ChecklistCreation;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
@@ -20,7 +23,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 같은 항목을 수정하는 중에 확정하는 경우. 스레드마다 트랜잭션을 커밋해야 해서 롤백하지 않고, 만든 데이터는 직접 지운다.
+ * 확정이 수정·체크리스트 생성과 겹치는 경우. 스레드마다 트랜잭션을 커밋해야 해서 롤백하지 않고, 만든 데이터는 직접 지운다.
  */
 @ActiveProfiles("local")
 @SpringBootTest
@@ -31,6 +34,9 @@ class AnalysisConfirmConcurrencyTest {
 
     @Autowired
     private AnalysisResultService resultService;
+
+    @Autowired
+    private ChecklistService checklistService;
 
     @Autowired
     private TransactionTemplate transactionTemplate;
@@ -115,6 +121,37 @@ class AnalysisConfirmConcurrencyTest {
                         + " FROM analysis_items WHERE id = ?",
                 itemId);
         assertThat(item).containsEntry("confirmation_status", "CONFIRMED").containsEntry("text", "주민등록등본 1부");
+    }
+
+    @Test
+    void checklistCreationWaitsForConfirm() throws Exception {
+        CountDownLatch confirmed = new CountDownLatch(1);
+        CountDownLatch commitConfirm = new CountDownLatch(1);
+
+        // 요청 A: 항목을 확정하고, 커밋하기 전에 멈춘다.
+        CompletableFuture<Void> confirm = CompletableFuture.runAsync(() -> transactionTemplate.executeWithoutResult(
+                status -> {
+                    confirmService.confirm(userId, jobId, List.of(itemId));
+                    confirmed.countDown();
+                    await(commitConfirm);
+                }));
+        assertThat(confirmed.await(10, TimeUnit.SECONDS)).isTrue();
+
+        // 요청 B: A가 끝나기 전에 체크리스트를 만든다. A가 커밋할 때까지 기다린 뒤 확정한 항목으로 만들어야 한다.
+        CompletableFuture<ChecklistCreation> create =
+                CompletableFuture.supplyAsync(() -> checklistService.create(userId, jobId));
+        try {
+            create.get(500, TimeUnit.MILLISECONDS);
+            throw new AssertionError("확정이 끝나기 전에 체크리스트 생성이 실행됐습니다.");
+        } catch (TimeoutException expected) {
+            // 작업 행 잠금 때문에 기다리는 중이다.
+        }
+
+        commitConfirm.countDown();
+        confirm.get(10, TimeUnit.SECONDS);
+
+        assertThat(create.get(10, TimeUnit.SECONDS).checklist().items())
+                .extracting(ChecklistItemResponse::sourceItemId).containsExactly(itemId);
     }
 
     private static void await(CountDownLatch latch) {

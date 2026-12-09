@@ -45,10 +45,15 @@ public class AnalysisConfirmService {
         this.jsonMapper = jsonMapper;
     }
 
-    /** 하나라도 확정할 수 없으면 아무것도 확정하지 않는다. */
+    /**
+     * 하나라도 확정할 수 없으면 아무것도 확정하지 않는다.
+     *
+     * <p>작업 행을 먼저 잠근다. 체크리스트·일정 생성도 같은 행을 먼저 잠그므로, 확정이 끝나기 전에 생성이 확정 전 값을
+     * 읽어 일부 항목만 만드는 일이 없다. 잠금 순서는 작업 → 항목이며, 항목 수정은 작업 행을 잠그지 않는다.
+     */
     @Transactional
     public ConfirmAnalysisItemsResponse confirm(Long userId, long jobId, List<Long> itemIds) {
-        AnalysisJob job = jobRepository.findByIdAndUserId(jobId, userId)
+        AnalysisJob job = jobRepository.findByIdAndUserIdForUpdate(jobId, userId)
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.NOT_FOUND, "분석 작업을 찾을 수 없습니다."));
         if (job.getStatus() != AnalysisJobStatus.SUCCEEDED) {
             throw new BusinessException(AnalysisErrorCode.RESULT_NOT_READY);

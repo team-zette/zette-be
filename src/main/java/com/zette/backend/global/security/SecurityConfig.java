@@ -6,9 +6,10 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.Customizer;
-import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
-import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
+import org.springframework.security.web.csrf.CsrfFilter;
+import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
 import org.springframework.security.web.authentication.SavedRequestAwareAuthenticationSuccessHandler;
 import org.springframework.security.web.authentication.SimpleUrlAuthenticationFailureHandler;
 import org.springframework.security.web.context.SecurityContextHolderFilter;
@@ -21,16 +22,19 @@ public class SecurityConfig {
     private final GoogleOidcUserService googleOidcUserService;
     private final AbsoluteSessionExpiryFilter absoluteSessionExpiryFilter;
     private final OAuthLoginService oauthLoginService;
+    private final ApiAccessDeniedHandler apiAccessDeniedHandler;
 
     public SecurityConfig(
             ApiAuthenticationEntryPoint apiAuthenticationEntryPoint,
             GoogleOidcUserService googleOidcUserService,
             AbsoluteSessionExpiryFilter absoluteSessionExpiryFilter,
-            OAuthLoginService oauthLoginService) {
+            OAuthLoginService oauthLoginService,
+            ApiAccessDeniedHandler apiAccessDeniedHandler) {
         this.apiAuthenticationEntryPoint = apiAuthenticationEntryPoint;
         this.googleOidcUserService = googleOidcUserService;
         this.absoluteSessionExpiryFilter = absoluteSessionExpiryFilter;
         this.oauthLoginService = oauthLoginService;
+        this.apiAccessDeniedHandler = apiAccessDeniedHandler;
     }
 
     private static final String GOOGLE_AUTHORIZATION_PATH = "/api/auth/google";
@@ -62,10 +66,14 @@ public class SecurityConfig {
                 .exceptionHandling(exceptionHandling -> exceptionHandling
                         .defaultAuthenticationEntryPointFor(
                                 apiAuthenticationEntryPoint,
+                                request -> request.getRequestURI().startsWith("/api/"))
+                        .defaultAccessDeniedHandlerFor(
+                                apiAccessDeniedHandler,
                                 request -> request.getRequestURI().startsWith("/api/")))
                 .csrf(csrf -> csrf
                         .csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
                         .csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler()))
+                .addFilterAfter(new CsrfCookieFilter(), CsrfFilter.class)
                 .addFilterBefore(absoluteSessionExpiryFilter, SecurityContextHolderFilter.class);
 
         return http.build();

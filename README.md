@@ -69,7 +69,7 @@ Swagger UI와 OpenAPI 문서는 `local` 프로필에서만 활성화됩니다. �
 ```dotenv
 GOOGLE_CLIENT_ID=발급받은-client-id
 GOOGLE_CLIENT_SECRET=발급받은-client-secret
-FRONTEND_URL=프론트엔드-origin
+FRONTEND_URL=http://localhost:5173
 SESSION_COOKIE_SECURE=false
 ```
 

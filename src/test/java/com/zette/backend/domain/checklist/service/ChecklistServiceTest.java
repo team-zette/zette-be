@@ -240,6 +240,29 @@ class ChecklistServiceTest {
                         tuple(otherJob, "2099-11-10"));
     }
 
+    /** 다른 문서에 dateType 없는 마감 값({@code normalizedValue: {}})이 있어도 체크리스트 생성·상세·목록이 된다. */
+    @Test
+    void incompleteDeadlineOfAnotherJobDoesNotBreakChecklist() {
+        long otherJob = insertJob(ownerId, "broken.pdf");
+        long broken = insertItem(otherJob, "FINAL_DEADLINE", 1, "DRAFT", false, null, "마감 미정");
+        jdbcTemplate.update(
+                """
+                UPDATE analysis_items SET normalized_value = JSON_OBJECT(),
+                    edited_value = JSON_OBJECT('text', '마감 미정', 'normalizedValue', JSON_OBJECT())
+                WHERE id = ?
+                """,
+                broken);
+        insertItem(jobId, "REQUIRED_DOCUMENT", 1, "CONFIRMED", false, confirmed("등본"), "원문");
+        insertDeadlineItem(jobId, false, "{\"dateType\": \"exact_date\", \"startIso\": \"2099-11-10\"}");
+
+        ChecklistResponse created = service.create(ownerId, jobId).checklist();
+
+        assertThat(created.deadline()).isEqualTo("2099-11-10");
+        assertThat(service.getChecklist(ownerId, created.checklistId()).deadline()).isEqualTo("2099-11-10");
+        assertThat(service.getChecklists(ownerId, 0, 20).items()).extracting(ChecklistListResponse.Item::deadline)
+                .containsExactly("2099-11-10");
+    }
+
     @Test
     void checklistWithAllItemsDeletedHasZeroCounts() {
         insertItem(jobId, "REQUIRED_DOCUMENT", 1, "CONFIRMED", false, confirmed("등본"), "원문");

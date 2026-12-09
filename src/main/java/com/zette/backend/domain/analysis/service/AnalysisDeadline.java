@@ -41,7 +41,8 @@ public record AnalysisDeadline(LocalDate date, OffsetDateTime dateTime, boolean 
             return Optional.empty();
         }
         String dateType = text(normalizedValue, "dateType");
-        if (!DATED_TYPES.contains(dateType)) {
+        // Set.of(...)는 null을 넣고 contains를 부르면 예외가 나므로 먼저 확인한다 (예: normalizedValue가 빈 객체).
+        if (dateType == null || !DATED_TYPES.contains(dateType)) {
             return Optional.empty();
         }
         String value = text(normalizedValue, "date_range".equals(dateType) ? "endIso" : "startIso");

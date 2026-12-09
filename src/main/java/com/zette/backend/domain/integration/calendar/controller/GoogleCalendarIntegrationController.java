@@ -19,6 +19,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -73,7 +74,8 @@ public class GoogleCalendarIntegrationController implements GoogleCalendarIntegr
     public ResponseEntity<CalendarExportResponse> export(
             @LoginUser Long userId,
             @PathVariable long scheduleId,
-            @Valid @RequestBody CalendarExportRequest request) {
+            @Valid @RequestBody CalendarExportRequest request,
+            @RequestHeader("X-XSRF-TOKEN") String csrfToken) {
         GoogleCalendarIntegrationService.ExportOutcome outcome = service.export(userId, scheduleId, request.action());
         return ResponseEntity.status(outcome.created() ? 201 : 200).body(outcome.response());
     }

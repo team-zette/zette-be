@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import tools.jackson.databind.JsonNode;
@@ -37,7 +38,8 @@ public class ScheduleController implements ScheduleControllerDocs {
     @Override
     public ResponseEntity<CreateSchedulesResponse> createSchedules(
             @LoginUser Long userId,
-            @Valid @RequestBody CreateSchedulesRequest request) {
+            @Valid @RequestBody CreateSchedulesRequest request,
+            @RequestHeader("X-XSRF-TOKEN") String csrfToken) {
         CreateSchedulesResponse response = scheduleService.createSchedules(userId, request.jobId());
         return ResponseEntity.status(response.created() ? 201 : 200)
                 .body(response);

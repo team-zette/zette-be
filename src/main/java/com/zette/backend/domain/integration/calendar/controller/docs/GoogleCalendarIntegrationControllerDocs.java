@@ -5,6 +5,7 @@ import com.zette.backend.domain.integration.calendar.dto.CalendarExportRequest;
 import com.zette.backend.domain.integration.calendar.dto.CalendarExportResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.enums.ParameterIn;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -42,5 +43,10 @@ public interface GoogleCalendarIntegrationControllerDocs {
     ResponseEntity<CalendarExportResponse> export(
             @Parameter(hidden = true) Long userId,
             long scheduleId,
-            CalendarExportRequest request);
+            CalendarExportRequest request,
+            @Parameter(
+                    name = "X-XSRF-TOKEN",
+                    in = ParameterIn.HEADER,
+                    required = true,
+                    description = "브라우저의 XSRF-TOKEN 쿠키 값") String csrfToken);
 }

@@ -10,7 +10,7 @@
 | 쓰면 안 되는 것 | `docs/schemas/analysis_*.schema.json`, `success_result_contract.md` 등은 아직 배포 전인 `0.2.0`/`1.1.0` 새 계약. 레거시 응답 검증에 쓰지 않음 |
 | 짝 문서 | `zette-api-spec.md` 3~4장, `zette-erd-p0-spec.md` |
 
-> **[2026-12-09 갱신]** AI 팀원이 FastAPI 서버(`POST /api/v1/analyze`, zette-ai PR #14)를 만들었고, 백엔드에 실제 호출 클라이언트(`HttpAiAnalysisClient`)를 추가했습니다. 설정 `zette.ai.mode`(`.env`의 `ZETTE_AI_MODE`)로 고르며 기본값은 목업(`mock`)입니다. 실제 서버를 쓰려면 `ZETTE_AI_MODE=http`, `AI_SERVER_URL=http://127.0.0.1:8001`로 두고 AI 서버를 먼저 켭니다 (AI 쪽 `GEMINI_API_KEY`, Tesseract 필요, 호출마다 Gemini 사용량 발생). PR #14는 아직 계약 0.1.1이라 `document_title`·`document_statistics`가 오지 않으며, 그동안 제목과 통계는 null로 저장됩니다.
+> **[2026-12-09 갱신]** AI 팀원이 FastAPI 서버(`POST /api/v1/analyze`, zette-ai PR #14)를 만들었고, 백엔드에 실제 호출 클라이언트(`HttpAiAnalysisClient`)를 추가했습니다. 설정 `zette.ai.mode`(`.env`의 `ZETTE_AI_MODE`)로 고르며 기본값은 `local` 프로필이면 목업(`mock`), 그 밖의 프로필이면 실제 서버(`http`)입니다 (목업은 `local`에서만 뜸). 실제 서버를 쓰려면 `ZETTE_AI_MODE=http`, `AI_SERVER_URL=http://127.0.0.1:8001`로 두고 AI 서버를 먼저 켭니다 (AI 쪽 `GEMINI_API_KEY`, Tesseract 필요, 호출마다 Gemini 사용량 발생). PR #14는 아직 계약 0.1.1이라 `document_title`·`document_statistics`가 오지 않으며, 그동안 제목과 통계는 null로 저장됩니다.
 >
 > (이전 기록) AI 저장소에는 HTTP 서버가 아직 없습니다. 분석 진입점 함수(`ai.analysis_execution.execute_document_analysis`)만 있고 `/api/v1/analyze`는 구현 전입니다. 통합 스키마(외부 `$ref` 해소본)도 아직 제공되지 않았습니다. → 백엔드는 **목업 AI 서버**로 먼저 개발해야 합니다 (계약서 9장도 같은 방침).
 
@@ -64,7 +64,7 @@
 |---|---|---|
 | 성공 JSON (`status: "success"`) | 200 | 스키마 검증 + 작업 상태 확인 후 저장 |
 | 실패 JSON (`status: "failure"`) | **200** | 실패 코드로 바꿔 저장, 재시도 여부 결정 |
-| 요청 거부 (`{ code, message }`, 예 `REQUEST_REJECTED`) | 4xx | 연동 오류. [2026-12-09 구현] HTTP 400은 `REQUEST_REJECTED` → 사용자 실패 코드 `INVALID_DOCUMENT` + 다른 파일로 다시 업로드 안내 (AI는 확장자와 실제 파일 형식이 다르면 400을 줌. 백엔드 업로드 검사는 확장자만 봄). 500 `INTERNAL_ERROR`와 그 밖의 상태는 `CALL_FAILED` |
+| 요청 거부 (`{ code, message }`, 예 `REQUEST_REJECTED`) | 4xx | 연동 오류. [2026-12-09 구현, 12-10 수정] HTTP 400이고 본문 `code`가 `REQUEST_REJECTED`일 때만 `REQUEST_REJECTED` → 사용자 실패 코드 `INVALID_DOCUMENT` + 다른 파일로 다시 업로드 안내 (AI는 확장자와 실제 파일 형식이 다르면 400을 줌. 백엔드 업로드 검사는 확장자만 봄). 코드가 다르거나 읽을 수 없는 400, 500 `INTERNAL_ERROR`, 그 밖의 상태는 `CALL_FAILED`. **미결:** AI는 metadata 오류 등 모든 400에 같은 `REQUEST_REJECTED`를 쓰므로 파일 문제만 따로 구분하는 코드를 AI에 요청함 (생기면 그 코드만 `INVALID_DOCUMENT`로 좁힘) |
 | 연결 끊김, 응답 없음, JSON이 아님, 5xx | — | 연동 오류 (`analysis_attempts.integration_error_code`) |
 | AI 자체 과부하 | 미정 | 상태코드·형식 미결 |
 

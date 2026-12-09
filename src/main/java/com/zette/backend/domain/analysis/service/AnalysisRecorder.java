@@ -64,7 +64,8 @@ public class AnalysisRecorder {
 
     /** @return 결과를 반영했으면 true. 늦은 응답이라 버렸거나 시간초과로 끝냈으면 false */
     @Transactional
-    public boolean succeed(long jobId, long attemptId, List<AnalysisItem> items, ExecutionMetadata metadata) {
+    public boolean succeed(
+            long jobId, long attemptId, List<AnalysisItem> items, String documentTitle, ExecutionMetadata metadata) {
         Instant now = Instant.now();
         AnalysisJob job = findProcessingJob(jobId).orElse(null);
         AnalysisAttempt attempt = job == null ? null : findRunningAttempt(jobId, attemptId).orElse(null);
@@ -78,6 +79,7 @@ public class AnalysisRecorder {
         }
         itemRepository.saveAll(items);
         attempt.finish(AnalysisAttemptStatus.SUCCEEDED, now);
+        job.recordDocument(documentTitle, metadata == null ? null : metadata.documentStatistics());
         job.succeed(now);
         statRepository.save(AnalysisStat.of(job));
         return true;

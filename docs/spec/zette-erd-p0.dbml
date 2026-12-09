@@ -39,6 +39,11 @@ Table analysis_jobs {
   created_at timestamp [not null, note: '작업 접수 시각, 3분 제한 시작']
   deadline_at timestamp [not null, note: '분석 마감시각, 재시도에도 동일']
   completed_at timestamp [note: '작업 종료 시각']
+  title varchar(255) [note: '공고 제목, AI document_title, 못 찾으면 null (V7)']
+  page_count int [note: '문서 페이지 수 (V7)']
+  table_count int [note: '인식한 표 수 (V7)']
+  paragraph_count int [note: '분석한 문단 수 (V7)']
+  ocr_page_count int [note: 'OCR 처리한 페이지 수 (V7)']
 
   indexes {
     (user_id, created_at)

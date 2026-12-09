@@ -11,6 +11,7 @@ import com.zette.backend.domain.analysis.service.AnalysisUploadValidator;
 import com.zette.backend.global.security.LoginUser;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -61,5 +62,12 @@ public class AnalysisJobController implements AnalysisJobControllerDocs {
     @Override
     public AnalysisJobResponse getAnalysisJob(@LoginUser Long userId, @PathVariable long jobId) {
         return analysisJobService.getJob(userId, jobId);
+    }
+
+    @DeleteMapping("/{jobId}")
+    @Override
+    public ResponseEntity<Void> deleteAnalysisJob(@LoginUser Long userId, @PathVariable long jobId) {
+        analysisJobService.deleteJob(userId, jobId);
+        return ResponseEntity.noContent().build();
     }
 }

@@ -23,16 +23,15 @@ public interface AnalysisItemRepository extends JpaRepository<AnalysisItem, Long
                 sum(case when i.excluded = false then 1L else 0L end),
                 sum(case when i.excluded = false and i.confirmationStatus = :confirmed then 1L else 0L end),
                 sum(case when i.excluded = false and i.confirmationStatus <> :confirmed then 1L else 0L end),
-                sum(case when i.excluded = true then 1L else 0L end),
-                sum(case when i.excluded = false and i.fieldType = :todo then 1L else 0L end))
+                sum(case when i.excluded = true then 1L else 0L end))
             from AnalysisItem i, AnalysisJob j
             where j.id = i.jobId and j.userId = :userId
             group by i.jobId
             """)
-    List<AnalysisItemCounts> countByUserId(Long userId, ConfirmationStatus confirmed, AnalysisFieldType todo);
+    List<AnalysisItemCounts> countByUserId(Long userId, ConfirmationStatus confirmed);
 
     default List<AnalysisItemCounts> countByUserId(Long userId) {
-        return countByUserId(userId, ConfirmationStatus.CONFIRMED, AnalysisFieldType.REQUIRED_ACTION);
+        return countByUserId(userId, ConfirmationStatus.CONFIRMED);
     }
 
     /** 사용자의 작업 전체에서 제외하지 않은 항목 중 해당 필드의 항목. */

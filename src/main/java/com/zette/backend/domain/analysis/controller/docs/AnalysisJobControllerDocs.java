@@ -86,7 +86,7 @@ public interface AnalysisJobControllerDocs {
             @Parameter(hidden = true) Long userId,
             @Parameter(description = "상태 필터. ALL, PROCESSING(분석 중), FAILED(분석 실패), UNCONFIRMED(확정 전), CONFIRMED(확정됨)")
             AnalysisJobListFilter filter,
-            @Parameter(description = "파일명 검색어 (대소문자 무시, 100자 이하)") String keyword,
+            @Parameter(description = "파일명·공고 제목 검색어 (대소문자 무시, 100자 이하)") String keyword,
             @Parameter(description = "페이지 번호 (0부터)") int page,
             @Parameter(description = "페이지 크기 (1~100)") int size);
 
@@ -111,6 +111,37 @@ public interface AnalysisJobControllerDocs {
             description = "NOT_FOUND (없거나 다른 사용자의 작업)",
             content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     AnalysisJobResponse getAnalysisJob(
+            @Parameter(hidden = true) Long userId,
+            @Parameter(description = "분석 작업 ID") long jobId);
+
+    @Operation(
+            operationId = "deleteAnalysisJob",
+            summary = "분석 문서 삭제",
+            description = """
+                    본인의 분석 문서를 영구 삭제합니다. 분석 결과·근거, 체크리스트, 일정, 반영 대기 변경도 함께 지워지며 \
+                    되돌릴 수 없습니다. 분석 중(PROCESSING)인 문서는 끝난 뒤 다시 요청해야 합니다.""")
+    @ApiResponse(responseCode = "204", description = "삭제 완료 (본문 없음)", content = @Content)
+    @ApiResponse(
+            responseCode = "400",
+            description = "INVALID_REQUEST",
+            content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+    @ApiResponse(
+            responseCode = "401",
+            description = "UNAUTHENTICATED",
+            content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+    @ApiResponse(
+            responseCode = "403",
+            description = "FORBIDDEN (CSRF 토큰 누락 또는 불일치)",
+            content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+    @ApiResponse(
+            responseCode = "404",
+            description = "NOT_FOUND (없거나 다른 사용자의 작업, 이미 삭제한 작업)",
+            content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+    @ApiResponse(
+            responseCode = "409",
+            description = "ANALYSIS_IN_PROGRESS (분석 중인 문서)",
+            content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+    ResponseEntity<Void> deleteAnalysisJob(
             @Parameter(hidden = true) Long userId,
             @Parameter(description = "분석 작업 ID") long jobId);
 }

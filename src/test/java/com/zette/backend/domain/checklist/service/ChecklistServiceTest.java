@@ -72,7 +72,8 @@ class ChecklistServiceTest {
         assertThat(creation.created()).isTrue();
         ChecklistResponse checklist = creation.checklist();
         assertThat(checklist.jobId()).isEqualTo(jobId);
-        assertThat(checklist.title()).isEqualTo("notice.pdf");
+        assertThat(checklist.title()).isNull();
+        assertThat(checklist.fileName()).isEqualTo("notice.pdf");
         assertThat(checklist.createdAt().getOffset().getId()).isEqualTo("+09:00");
         assertThat(checklist.items()).extracting(ChecklistItemResponse::sourceItemId)
                 .containsExactly(firstDocument, secondDocument, action);
@@ -170,7 +171,8 @@ class ChecklistServiceTest {
         assertThat(list.items()).extracting(ChecklistListResponse.Item::checklistId)
                 .containsExactly(newer.checklistId(), older.checklistId());
         ChecklistListResponse.Item olderItem = list.items().get(1);
-        assertThat(olderItem.title()).isEqualTo("notice.pdf");
+        assertThat(olderItem.title()).isNull();
+        assertThat(olderItem.fileName()).isEqualTo("notice.pdf");
         assertThat(olderItem.totalCount()).isEqualTo(2);
         assertThat(olderItem.completedCount()).isEqualTo(1);
 
@@ -261,6 +263,24 @@ class ChecklistServiceTest {
         assertThat(service.getChecklist(ownerId, created.checklistId()).deadline()).isEqualTo("2099-11-10");
         assertThat(service.getChecklists(ownerId, 0, 20).items()).extracting(ChecklistListResponse.Item::deadline)
                 .containsExactly("2099-11-10");
+    }
+
+    /** 제목은 분석 작업의 공고 제목을 따른다. 체크리스트를 만든 뒤에 바뀌어도 응답에 반영된다. */
+    @Test
+    void titleComesFromAnalysisJob() {
+        jdbcTemplate.update("UPDATE analysis_jobs SET title = '청년 월세 공고' WHERE id = ?", jobId);
+        insertItem(jobId, "REQUIRED_DOCUMENT", 1, "CONFIRMED", false, confirmed("등본"), "원문");
+
+        ChecklistResponse created = service.create(ownerId, jobId).checklist();
+
+        assertThat(created.title()).isEqualTo("청년 월세 공고");
+        assertThat(created.fileName()).isEqualTo("notice.pdf");
+        jdbcTemplate.update("UPDATE analysis_jobs SET title = '바뀐 제목' WHERE id = ?", jobId);
+        entityManager.clear();
+        assertThat(service.getChecklist(ownerId, created.checklistId()).title()).isEqualTo("바뀐 제목");
+        assertThat(service.getChecklists(ownerId, 0, 20).items())
+                .extracting(ChecklistListResponse.Item::title, ChecklistListResponse.Item::fileName)
+                .containsExactly(tuple("바뀐 제목", "notice.pdf"));
     }
 
     @Test

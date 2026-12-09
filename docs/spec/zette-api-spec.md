@@ -92,9 +92,14 @@
 
 ### POST /api/auth/logout — 로그아웃
 - 로그인 필요. 응답 `204` (본문 없음). 오류 `401`.
+- 현재 세션과 인증 정보를 폐기하고 세션 쿠키·CSRF 쿠키를 만료합니다. 다른 기기의 세션은 유지합니다.
+- `XSRF-TOKEN` 쿠키 값을 `X-XSRF-TOKEN` 헤더로 전달합니다. 인증된 요청에서 토큰 누락·불일치 시 `403 FORBIDDEN`입니다.
+- 미인증·만료된 세션은 `401 UNAUTHENTICATED`이며, 로그아웃한 쿠키로 재요청해도 `401`입니다.
 
 ### GET /api/me — 내 정보와 세션 확인
 - 프론트가 로그인 여부를 확인할 때 사용. 오류 `401`.
+- `userId`는 JSON 숫자이며, `email`·`name`은 제공되지 않은 경우 `null`입니다.
+- `sessionExpiresAt`은 로그인 완료 시 저장한 절대 만료 시각을 한국 시간(`+09:00`), 초 단위 문자열로 반환합니다(소수점 초 버림). 세션에 저장한 만료 시각은 변경하지 않으며 조회해도 연장하지 않습니다.
 
 ```json
 {
@@ -208,7 +213,7 @@
 | `UNCONFIRMED` | `SUCCEEDED`이고 확정 전 항목이 1개 이상 |
 | `CONFIRMED` | `SUCCEEDED`이고 확정 전 항목이 없음 |
 
-- `keyword`: 파일명에 포함된 글자, 대소문자 무시, 100자 이하. (공고 제목은 저장 후 추가)
+- `keyword`: 파일명이나 공고 제목에 포함된 글자, 대소문자 무시, 100자 이하. [2026-12-09 변경: 공고 제목도 검색]
 - 정렬: 확정 전(`UNCONFIRMED`) 문서를 먼저, 그 안에서는 지나지 않은 마감이 가까운 순 → 지난 마감이 최근인 순 → 마감 없음. 나머지는 최근 접수순.
 - `counts`: 검색어에 맞는 문서의 상태별 개수. 상태 필터와 관계없이 셉니다.
 
@@ -220,6 +225,7 @@
     {
       "jobId": 123,
       "fileName": "notice.pdf",
+      "title": "2026년 청년 월세 지원사업 참여자 모집 공고",
       "status": "SUCCEEDED",
       "createdAt": "2026-11-02T10:00:00+09:00",
       "completedAt": "2026-11-02T10:01:12+09:00",
@@ -229,6 +235,7 @@
       "unconfirmedCount": 3,
       "excludedCount": 1,
       "todoCount": 6,
+      "todoDoneCount": 4,
       "scheduleCount": 2,
       "deadline": "2026-11-10T18:00:00+09:00",
       "deadlineHasTime": true,
@@ -249,7 +256,9 @@
 | `confirmedCount` | `CONFIRMED` 항목 수 |
 | `unconfirmedCount` | 확정 전 항목 수 (`DRAFT`, `NEEDS_RECONFIRM`). 제외 항목은 빼고 셈 |
 | `excludedCount` | 제외한 항목 수 |
-| `todoCount` | "해야 할 일"(`REQUIRED_ACTION`) 항목 수. 제외 항목은 빼고, 확정 여부와 관계없이 셈 |
+| `todoCount` | [2026-12-09 변경] 체크리스트 전체 항목 수 (완료 포함, 삭제한 항목 제외). 체크리스트가 없으면 0. (이전: 분석 결과의 `REQUIRED_ACTION` 항목 수) |
+| `title` | [2026-12-09 추가] 공고 제목. 없으면 `null` (화면에서는 파일명으로 대신 표시) |
+| `todoDoneCount` | [2026-12-09 추가] 체크리스트에서 완료한 항목 수. 체크리스트가 없으면 0. 화면의 "할 일 2/6 남음" 표시용 |
 | `scheduleCount` | 이 문서로 만든 일정 수 (삭제된 일정 제외) |
 | `deadline` | 날짜만 있으면 `2026-11-10`, 시각까지 있으면 `2026-11-10T18:00:00+09:00`. 없으면 null |
 | `deadlineHasTime` | 마감에 시각이 있는지. 마감이 없으면 null |
@@ -264,6 +273,7 @@
 - 프론트는 `PROCESSING`인 동안 2초마다 호출 **[협의]**. 백엔드의 AI 재시도는 프론트에 노출하지 않음.
 - 실행·재시도 중에는 `PROCESSING`, 전체 마감에 도달하면 `TIMED_OUT`.
 - 응답 `200` / 오류 `401`, `404`.
+- [2026-12-09 추가] `title`: 공고 제목. 분석 성공 후 AI가 찾은 값이며, 분석 전·실패·못 찾은 경우 `null` → 화면에서는 파일명으로 대신 표시.
 
 `status` 값 [v2 보충]
 
@@ -279,6 +289,7 @@
   "jobId": 123,
   "status": "PROCESSING",
   "fileName": "notice.pdf",
+  "title": null,
   "createdAt": "2026-11-02T10:00:00+09:00",
   "completedAt": null,
   "failure": null
@@ -290,6 +301,7 @@
   "jobId": 123,
   "status": "FAILED",
   "fileName": "notice.pdf",
+  "title": null,
   "createdAt": "2026-11-02T10:00:00+09:00",
   "completedAt": "2026-11-02T10:00:20+09:00",
   "failure": {
@@ -324,9 +336,14 @@
   - 초안·확정 결과·근거·반영 대기 변경·연결 체크리스트·내부 일정을 함께 **영구 삭제** (ERD: attempts, items, pending_changes, checklists, schedules).
   - 처리 중이면 `409 ANALYSIS_IN_PROGRESS` → 종료 후 재요청.
   - 삭제 후 재조회·재삭제는 `404`.
-  - 법적 보존 예외 시 `409 RETENTION_REQUIRED`, 완료로 응답하지 않음.
+  - ~~법적 보존 예외 시 `409 RETENTION_REQUIRED`, 완료로 응답하지 않음.~~ [2026-12-09 결정: 만들지 않음] 원본 파일은 분석 후 바로 지우고, 결제 기록 같은 법정 보관 데이터가 없어서 보존 예외가 생기지 않음.
   - 외부 캘린더 이벤트는 삭제하지 않음. 원본·변환·임시 파일이 남았는지도 검사.
   - `analysis_stats`는 삭제하지 않음.
+- [2026-12-09 구현]
+  - 작업 행을 잠근 뒤(확정·체크리스트·일정 생성과 같은 순서) 상태를 확인하고 `analysis_jobs` 행을 지움. 하위 데이터는 DB 연쇄 삭제(ON DELETE CASCADE).
+  - `PROCESSING`이면 `409 ANALYSIS_IN_PROGRESS` ("분석 중인 문서는 삭제할 수 없습니다. 분석이 끝난 뒤 다시 시도해 주세요."). `FAILED`·`TIMED_OUT`은 삭제 가능.
+  - 남은 임시 파일이 있으면 함께 지움. 시간초과 뒤 늦게 온 AI 결과는 작업이 없으므로 저장되지 않음.
+  - 없거나 다른 사용자의 작업, 이미 삭제한 작업은 `404 NOT_FOUND`.
 
 ---
 
@@ -415,11 +432,22 @@
 ### GET /api/analysis-jobs/{jobId}/result — 분석 결과와 근거 조회
 - 항목과 근거를 한 번에 반환. **6개 필드는 항상 있으며 각각 항목이 1개 이상.**
 - 응답 `200`. 오류: `401 UNAUTHENTICATED`, `404 NOT_FOUND`, `409 RESULT_NOT_READY`(분석 완료 전이거나 실패한 작업).
+- [2026-12-09 추가] `completedAt`: 분석 완료 시각 (검토 화면의 "분석 일시"). 상태 조회의 `completedAt`과 같은 값.
+- [2026-12-09 추가] `title`: 공고 제목. AI가 찾지 못하면 `null` → 화면에서는 파일명으로 대신 표시.
+- [2026-12-09 추가] `documentStatistics`: 페이지 수, 인식한 표 수, 분석한 문단 수, OCR 처리한 페이지 수. 각 값은 0 이상 정수이고, 파일 형식상 셀 수 없거나 받지 못했으면 `null`.
 
 ```json
 {
   "jobId": 123,
   "fileName": "notice.pdf",
+  "completedAt": "2026-11-02T10:01:00+09:00",
+  "title": "2026년 청년 월세 지원사업 참여자 모집 공고",
+  "documentStatistics": {
+    "pageCount": 5,
+    "tableCount": null,
+    "paragraphCount": 70,
+    "ocrPageCount": 0
+  },
   "fields": {
     "eligibilityConditions": [
       {
@@ -648,7 +676,8 @@
 {
   "checklistId": 5,
   "jobId": 123,
-  "title": "notice.pdf",
+  "title": "2026년 청년 월세 지원사업 참여자 모집 공고",
+  "fileName": "notice.pdf",
   "items": [
     {
       "itemId": 21,
@@ -676,7 +705,7 @@
 | 404 | `NOT_FOUND` | 없거나 다른 사용자의 작업 |
 | 409 | `NO_CONFIRMED_ITEMS` | 체크리스트로 만들 확정 항목 없음 |
 
-- `title`은 분석 파일명 (공고 제목은 저장 후 교체 검토).
+- [2026-12-09 변경] `title`은 공고 제목(분석 작업의 `title`), AI가 찾지 못했으면 `null`. `fileName`은 원본 파일명. 문서 목록과 같은 값이며, 화면은 "제목 우선, 없으면 파일명에서 확장자를 뗀 값"으로 표시. (이전: `title`이 파일명) 목록 응답도 같음.
 - 같은 작업으로 동시에 요청해도 체크리스트는 1개만 만들어짐 (작업 행 잠금, 일정 생성과 같은 방식).
 
 ### GET /api/checklists — 체크리스트 목록
@@ -690,7 +719,8 @@
     {
       "checklistId": 5,
       "jobId": 123,
-      "title": "notice.pdf",
+      "title": "2026년 청년 월세 지원사업 참여자 모집 공고",
+      "fileName": "notice.pdf",
       "totalCount": 5,
       "completedCount": 2,
       "deadline": "2026-11-10",
@@ -1121,7 +1151,7 @@ Google(P1)과 톡캘린더(Kakao, P3)는 **경로의 제공자 이름만 다르�
 | 3 | 일정 `name` 결정 규칙 | 일정 생성 | 명시 없음 |
 | 4 | 제외 항목 재확정 규칙 (API는 `409 ITEM_EXCLUDED`, ERD는 `confirmed_value` 비우기 안) | 항목 확정 | ERD 협의 |
 | 5 | 반영 대기 변경 방식 전체 | pending-changes 2개 | v2 협의 |
-| 6 | 법적 보존(`409 RETENTION_REQUIRED`)의 대상과 설정 방법 | 계정·분석 삭제 | ERD 협의 |
+| 6 | 법적 보존(`409 RETENTION_REQUIRED`)의 대상과 설정 방법 → **분석 삭제는 만들지 않기로 결정 (2026-12-09, 보관 데이터 없음)**. 계정 삭제(`DELETE /api/me`)는 담당자 확인 | 계정·분석 삭제 | ERD 협의 |
 | 7 | 분석 결과 자동 삭제 기간 | 분석 목록·결과 | ERD·v2 협의 |
 | 8 | 이미지는 AI 파서가 PNG/JPG/JPEG 지원. **HWPX는 현재 AI가 못 읽지만 지원 안 하기로 정한 기록은 없음** → 지원 여부 AI 팀원과 협의 필요 (그 전까지는 `415`) | 업로드, 통계 | AI 협의 |
 | 9 | ~~AI 호출 방식, 근거 없는 값 처리~~ → 동기 HTTP 호출, 근거 부족은 `insufficient_evidence`로 성공 결과에 포함 (합의됨) | 분석 상태, 결과 | AI 저장소로 해결 |

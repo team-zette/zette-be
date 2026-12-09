@@ -120,7 +120,7 @@ class MemberAccountDeletionServiceTest {
         assertThat(sessionRepository.findById(currentSessionId)).isNull();
         assertThat(sessionRepository.findById(anotherSessionId)).isNull();
         assertThat(Files.exists(analysisFileStorage.pathOf(jobId))).isFalse();
-        assertThat(analysisRecorder.succeed(jobId, 999L, List.of(), null)).isFalse();
+        assertThat(analysisRecorder.succeed(jobId, 999L, List.of(), null, null)).isFalse();
     }
 
     @Test

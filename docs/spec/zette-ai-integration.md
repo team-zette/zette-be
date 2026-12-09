@@ -5,6 +5,7 @@
 | 원본 | `team-zette/zette-ai` (2026-11-28 커밋 `6aa7d9f`) |
 | 핵심 문서 | `docs/ai_backend_integration_contract.md` (PR #4, 2026-11-06 병합) |
 | 배포 기준 계약 | 봉투 `contract_schema_version = 0.1.1`, 결과 `result_schema_version = 1.0.0` |
+| 계약 0.1.2 [2026-12-09 AI 팀원과 합의] | 성공 응답에 `document_title`(최상위)과 `execution_metadata.document_statistics` 추가. 결과 1.0.0·실패 응답 구조는 그대로. 백엔드는 `contract_schema_version`을 검사하지 않고 모르는 필드는 무시 |
 | 배포 기준 스키마 | `docs/schemas/legacy/analysis_success-0.1.1.schema.json`, `analysis_failure-0.1.1.schema.json`, `evaluation/schemas/answer_key.schema.json` (결과 필드) |
 | 쓰면 안 되는 것 | `docs/schemas/analysis_*.schema.json`, `success_result_contract.md` 등은 아직 배포 전인 `0.2.0`/`1.1.0` 새 계약. 레거시 응답 검증에 쓰지 않음 |
 | 짝 문서 | `zette-api-spec.md` 3~4장, `zette-erd-p0-spec.md` |
@@ -82,6 +83,8 @@
 | `file.detected_file_type` | `pdf`, `docx`, `hwp`, `image` | `analysis_jobs.file_type` 대문자 (`PDF` 등) |
 | `file.sha256` 등 | 파일 해시·MIME | 저장 안 함 (ERD에 칼럼 없음) |
 | `analysis_result.fields` | 6개 결과 배열 (4장) | `analysis_items` |
+| `document_title` [0.1.2] | 공고 제목. string \| null, 최대 255자, 못 찾으면 null | `analysis_jobs.title` (앞뒤 공백 제거, 255자 넘으면 자름, 빈 값은 null) |
+| `execution_metadata.document_statistics` [0.1.2] | `page_count`, `table_count`, `paragraph_count`, `ocr_page_count`. 네 필드 모두 포함, 0 이상 정수 또는 null (셀 수 없는 형식) | `analysis_jobs` 같은 이름 칼럼 (음수는 null로 저장) |
 | `execution_metadata` | `analysis_version`, `gemini_model_id`, `preprocessing_version`, `input_tokens`, `total_duration_ms`, `stage_durations`, `started_at`, `completed_at`, `inference_call_count`, `usage_status` | `analysis_attempts` 같은 이름 칼럼. `inference_call_count`, `usage_status`는 칼럼 없음 |
 
 `stage_durations`는 `input_validation`, `parsing`, `ocr`, `preprocessing`, `inference`, `output_validation` 각각 `{ status: completed|skipped, duration_ms }`.

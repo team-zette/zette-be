@@ -25,6 +25,7 @@ public class Checklist {
     @Column(name = "job_id", nullable = false, updatable = false)
     private Long jobId;
 
+    /** 만들 때의 파일명. API 응답의 제목·파일명은 분석 작업({@code analysis_jobs})에서 읽는다. */
     @Column(name = "title", nullable = false)
     private String title;
 

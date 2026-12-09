@@ -25,6 +25,17 @@ class MockAiAnalysisClientTest {
         assertThat(response.isSuccess()).isTrue();
         assertThat(response.requestContext()).isEqualTo(new RequestContext("123", "456"));
         assertThat(response.analysisResult().fields()).hasSize(6);
+        assertThat(response.documentTitle()).isEqualTo("2026년 청년 월세 지원사업 참여자 모집 공고");
+        assertThat(response.executionMetadata().documentStatistics().pageCount()).isEqualTo(5);
+        assertThat(response.executionMetadata().documentStatistics().tableCount()).isNull();
+    }
+
+    @Test
+    void titleCanBeOmittedByFileName() {
+        AiAnalysisResponse response = analyze("mock-no-title.pdf", Duration.ofMinutes(3));
+
+        assertThat(response.isSuccess()).isTrue();
+        assertThat(response.documentTitle()).isNull();
     }
 
     @Test

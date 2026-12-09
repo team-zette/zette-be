@@ -1,5 +1,6 @@
 package com.zette.backend.domain.checklist.dto.response;
 
+import com.zette.backend.domain.analysis.entity.AnalysisJob;
 import com.zette.backend.domain.analysis.service.AnalysisDeadline;
 import com.zette.backend.domain.checklist.entity.Checklist;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -16,7 +17,12 @@ public record ChecklistListResponse(
     public record Item(
             @Schema(description = "체크리스트 ID", example = "5") Long checklistId,
             @Schema(description = "분석 작업 ID", example = "123") Long jobId,
-            @Schema(description = "체크리스트 제목", example = "notice.pdf") String title,
+            @Schema(
+                    description = "공고 제목. AI가 찾지 못했으면 null (화면에서는 파일명으로 대신 표시, 문서 목록과 같음)",
+                    nullable = true,
+                    example = "2026년 청년 월세 지원사업 참여자 모집 공고")
+            String title,
+            @Schema(description = "원본 파일명", example = "notice.pdf") String fileName,
             @Schema(description = "항목 수 (삭제한 항목 제외)", example = "5") long totalCount,
             @Schema(description = "완료한 항목 수 (삭제한 항목 제외)", example = "2") long completedCount,
             @Schema(
@@ -34,11 +40,13 @@ public record ChecklistListResponse(
             @Schema(description = "생성 시각", example = "2026-11-02T10:05:00+09:00") OffsetDateTime createdAt) {
 
         /** 마감이 없으면 {@code deadline} 관련 값은 모두 null이다. */
-        public static Item of(Checklist checklist, long totalCount, long completedCount, AnalysisDeadline deadline) {
+        public static Item of(
+                Checklist checklist, AnalysisJob job, long totalCount, long completedCount, AnalysisDeadline deadline) {
             return new Item(
                     checklist.getId(),
                     checklist.getJobId(),
-                    checklist.getTitle(),
+                    job.getTitle(),
+                    job.getFileName(),
                     totalCount,
                     completedCount,
                     deadline == null ? null : deadline.apiValue(),

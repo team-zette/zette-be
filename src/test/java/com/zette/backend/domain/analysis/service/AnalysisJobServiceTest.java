@@ -22,6 +22,10 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
+import java.nio.file.Files;
+import java.util.List;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
@@ -104,6 +108,7 @@ class AnalysisJobServiceTest {
 
         assertThat(response.status()).isEqualTo(AnalysisJobStatus.FAILED);
         assertThat(response.completedAt()).isNotNull();
+        assertThat(response.title()).isNull();
         assertThat(response.failure().code()).isEqualTo(AnalysisFailureCode.DOCUMENT_UNREADABLE);
         assertThat(response.failure().message()).isEqualTo("문서를 읽을 수 없습니다. 다른 파일로 다시 업로드해 주세요.");
         assertThat(response.failure().reuploadGuide()).isEqualTo(ReuploadGuide.USE_DIFFERENT_FILE);
@@ -154,6 +159,83 @@ class AnalysisJobServiceTest {
         verify(analysisExecutor, never()).submit(anyLong());
     }
 
+    /** 작업 하나를 지우면 하위 데이터는 연쇄 삭제되고, 다른 작업과 익명 통계는 남는다. */
+    @Test
+    void deleteRemovesJobAndRelatedDataButKeepsStats() {
+        long jobId = insertJob(ownerId, "SUCCEEDED");
+        long itemId = insertItem(jobId);
+        insertRelatedRows(jobId, itemId);
+        long otherJobId = insertJob(ownerId, "SUCCEEDED");
+        insertRelatedRows(otherJobId, insertItem(otherJobId));
+        jdbcTemplate.update(
+                """
+                INSERT INTO analysis_stats (file_type, status, created_at, completed_at)
+                VALUES ('PDF', 'SUCCEEDED', CURRENT_TIMESTAMP(6), CURRENT_TIMESTAMP(6))
+                """);
+        long statsBefore = count("analysis_stats", "1 = 1");
+
+        analysisJobService.deleteJob(ownerId, jobId);
+        entityManager.flush();
+
+        for (String table : List.of("analysis_attempts", "analysis_items", "checklists", "schedules", "pending_changes")) {
+            assertThat(count(table, "job_id = " + jobId)).as(table).isZero();
+            assertThat(count(table, "job_id = " + otherJobId)).as(table).isEqualTo(1);
+        }
+        assertThat(count("checklist_items", "source_item_id = " + itemId)).isZero();
+        assertThat(count("analysis_jobs", "id = " + jobId)).isZero();
+        assertThat(count("analysis_jobs", "id = " + otherJobId)).isEqualTo(1);
+        assertThat(count("analysis_stats", "1 = 1")).isEqualTo(statsBefore);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"FAILED", "TIMED_OUT"})
+    void finishedJobCanBeDeleted(String status) {
+        long jobId = insertJob(ownerId, status);
+
+        analysisJobService.deleteJob(ownerId, jobId);
+        entityManager.flush();
+
+        assertThat(count("analysis_jobs", "id = " + jobId)).isZero();
+    }
+
+    @Test
+    void processingJobCannotBeDeleted() {
+        long jobId = insertJob(ownerId, "PROCESSING");
+
+        assertThatThrownBy(() -> analysisJobService.deleteJob(ownerId, jobId))
+                .isInstanceOfSatisfying(BusinessException.class, exception ->
+                        assertThat(exception.errorCode()).isEqualTo(AnalysisErrorCode.ANALYSIS_IN_PROGRESS));
+        assertThat(count("analysis_jobs", "id = " + jobId)).isEqualTo(1);
+    }
+
+    @Test
+    void otherUsersOrDeletedJobIsNotFound() {
+        long jobId = insertJob(ownerId, "SUCCEEDED");
+
+        assertThatThrownBy(() -> analysisJobService.deleteJob(otherUserId, jobId))
+                .isInstanceOfSatisfying(BusinessException.class, exception ->
+                        assertThat(exception.errorCode()).isEqualTo(CommonErrorCode.NOT_FOUND));
+        assertThat(count("analysis_jobs", "id = " + jobId)).isEqualTo(1);
+
+        analysisJobService.deleteJob(ownerId, jobId);
+        entityManager.flush();
+        entityManager.clear();
+        assertThatThrownBy(() -> analysisJobService.deleteJob(ownerId, jobId))
+                .isInstanceOfSatisfying(BusinessException.class, exception ->
+                        assertThat(exception.errorCode()).isEqualTo(CommonErrorCode.NOT_FOUND));
+    }
+
+    @Test
+    void leftoverTempFileIsDeleted() throws Exception {
+        long jobId = insertJob(ownerId, "TIMED_OUT");
+        Files.createDirectories(analysisFileStorage.pathOf(jobId).getParent());
+        Files.writeString(analysisFileStorage.pathOf(jobId), "content");
+
+        analysisJobService.deleteJob(ownerId, jobId);
+
+        assertThat(analysisFileStorage.pathOf(jobId)).doesNotExist();
+    }
+
     @AfterEach
     void deleteFiles() {
         analysisFileStorage.deleteOlderThan(Instant.now().plusSeconds(60));
@@ -161,6 +243,69 @@ class AnalysisJobServiceTest {
 
     private MockMultipartFile file(String fileName) {
         return new MockMultipartFile("file", fileName, null, "content".getBytes());
+    }
+
+    private long insertJob(long userId, String status) {
+        jdbcTemplate.update(
+                """
+                INSERT INTO analysis_jobs (user_id, file_name, file_type, status, created_at, deadline_at, completed_at)
+                VALUES (?, 'notice.pdf', 'PDF', ?, CURRENT_TIMESTAMP(6), CURRENT_TIMESTAMP(6) + INTERVAL 3 MINUTE,
+                        IF(? = 'PROCESSING', NULL, CURRENT_TIMESTAMP(6)))
+                """,
+                userId, status, status);
+        return jdbcTemplate.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
+    }
+
+    private long insertItem(long jobId) {
+        jdbcTemplate.update(
+                """
+                INSERT INTO analysis_items (
+                    job_id, field_type, ai_item_id, sort_order, item_status, source_value, evidence_quote,
+                    source_location, review_required, review_reasons, excluded, confirmation_status,
+                    confirmed_value, confirmed_at, created_at, updated_at
+                ) VALUES (?, 'REQUIRED_DOCUMENT', 'AI-1', 1, 'PRESENT', '등본', '근거', JSON_OBJECT(), FALSE,
+                    JSON_ARRAY(), FALSE, 'CONFIRMED', JSON_OBJECT('text', '등본'), CURRENT_TIMESTAMP(6),
+                    CURRENT_TIMESTAMP(6), CURRENT_TIMESTAMP(6))
+                """,
+                jobId);
+        return jdbcTemplate.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
+    }
+
+    /** 시도 기록, 체크리스트(항목 1개), 일정, 반영 대기 변경을 1개씩 만든다. */
+    private void insertRelatedRows(long jobId, long itemId) {
+        long userId = jdbcTemplate.queryForObject("SELECT user_id FROM analysis_jobs WHERE id = ?", Long.class, jobId);
+        jdbcTemplate.update(
+                """
+                INSERT INTO analysis_attempts (job_id, attempt_no, status, result_schema_version, started_at)
+                VALUES (?, 1, 'SUCCEEDED', '1.0.0', CURRENT_TIMESTAMP(6))
+                """,
+                jobId);
+        jdbcTemplate.update(
+                "INSERT INTO checklists (user_id, job_id, title, created_at) VALUES (?, ?, 'notice.pdf', CURRENT_TIMESTAMP(6))",
+                userId, jobId);
+        long checklistId = jdbcTemplate.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
+        jdbcTemplate.update(
+                """
+                INSERT INTO checklist_items (checklist_id, source_item_id, name, completed, sort_order, created_at, updated_at)
+                VALUES (?, ?, '등본', FALSE, 1, CURRENT_TIMESTAMP(6), CURRENT_TIMESTAMP(6))
+                """,
+                checklistId, itemId);
+        jdbcTemplate.update(
+                """
+                INSERT INTO schedules (user_id, job_id, source_item_id, type, name, all_day, created_at, updated_at)
+                VALUES (?, ?, ?, 'DEADLINE', '마감', TRUE, CURRENT_TIMESTAMP(6), CURRENT_TIMESTAMP(6))
+                """,
+                userId, jobId, itemId);
+        jdbcTemplate.update(
+                """
+                INSERT INTO pending_changes (job_id, source_item_id, target_type, change_type, status, created_at)
+                VALUES (?, ?, 'CHECKLIST_ITEM', 'UPDATE', 'PENDING', CURRENT_TIMESTAMP(6))
+                """,
+                jobId, itemId);
+    }
+
+    private long count(String table, String condition) {
+        return jdbcTemplate.queryForObject("SELECT COUNT(*) FROM " + table + " WHERE " + condition, Long.class);
     }
 
     private Long insertUser() {

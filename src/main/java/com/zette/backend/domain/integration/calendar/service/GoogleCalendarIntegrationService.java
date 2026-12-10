@@ -18,6 +18,7 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -30,18 +31,27 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.client.RestClientResponseException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 @Service
 public class GoogleCalendarIntegrationService {
 
+    private static final Logger log = LoggerFactory.getLogger(GoogleCalendarIntegrationService.class);
     private static final String PROVIDER = "GOOGLE";
     private static final String STATE_SESSION_KEY = "zette.google-calendar.oauth-state";
     private static final ZoneId SERVICE_ZONE = ZoneId.of("Asia/Seoul");
+    private static final DateTimeFormatter GOOGLE_DATE_TIME_FORMAT =
+            DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ssXXX");
 
     private final JdbcTemplate jdbcTemplate;
     private final GoogleCalendarClient calendarClient;
     private final GoogleCalendarTokenCipher tokenCipher;
     private final CalendarConnectionStatusUpdater connectionStatusUpdater;
+    private final JsonMapper jsonMapper;
     private final String clientId;
     private final String redirectUri;
     private final String frontendUrl;
@@ -51,6 +61,7 @@ public class GoogleCalendarIntegrationService {
             GoogleCalendarClient calendarClient,
             GoogleCalendarTokenCipher tokenCipher,
             CalendarConnectionStatusUpdater connectionStatusUpdater,
+            JsonMapper jsonMapper,
             @Value("${spring.security.oauth2.client.registration.google.client-id:}") String clientId,
             @Value("${zette.google-calendar.redirect-uri:http://localhost:8080/api/integrations/google-calendar/callback}") String redirectUri,
             @Value("${zette.frontend.url:http://localhost:5173}") String frontendUrl) {
@@ -58,6 +69,7 @@ public class GoogleCalendarIntegrationService {
         this.calendarClient = calendarClient;
         this.tokenCipher = tokenCipher;
         this.connectionStatusUpdater = connectionStatusUpdater;
+        this.jsonMapper = jsonMapper;
         this.clientId = clientId;
         this.redirectUri = redirectUri;
         this.frontendUrl = frontendUrl;
@@ -129,6 +141,7 @@ public class GoogleCalendarIntegrationService {
                     Timestamp.from(now),
                     Timestamp.from(now));
         } catch (RestClientResponseException exception) {
+            logGoogleApiError("exchange authorization code", exception);
             throw new BusinessException(CalendarIntegrationErrorCode.EXTERNAL_SERVICE_ERROR);
         }
     }
@@ -178,6 +191,7 @@ public class GoogleCalendarIntegrationService {
                 deleteEventMapping(scheduleId);
                 mapping = null;
             } catch (RestClientResponseException exception) {
+                logGoogleApiError("verify event", exception);
                 if (isMissingExternalEvent(exception)) {
                     deleteEventMapping(scheduleId);
                     mapping = null;
@@ -212,6 +226,7 @@ public class GoogleCalendarIntegrationService {
             }
             return new ExportOutcome(mapping == null, toResponse(scheduleId, eventId, syncedAt));
         } catch (RestClientResponseException exception) {
+            logGoogleApiError(mapping == null ? "create event" : "update event", exception);
             if (exception.getStatusCode().value() == 401) {
                 connectionStatusUpdater.markReauthRequired(userId);
                 throw new BusinessException(CalendarIntegrationErrorCode.REAUTH_REQUIRED);
@@ -224,6 +239,7 @@ public class GoogleCalendarIntegrationService {
                     insertEventMapping(usableConnection.id(), scheduleId, recreatedEventId, syncedAt);
                     return new ExportOutcome(true, toResponse(scheduleId, recreatedEventId, syncedAt));
                 } catch (RestClientResponseException recreateException) {
+                    logGoogleApiError("recreate event", recreateException);
                     if (recreateException.getStatusCode().value() == 401) {
                         connectionStatusUpdater.markReauthRequired(userId);
                         throw new BusinessException(CalendarIntegrationErrorCode.REAUTH_REQUIRED);
@@ -256,6 +272,7 @@ public class GoogleCalendarIntegrationService {
                     connection.id(), connection.userId(), connection.calendarId(), encryptedAccessToken,
                     connection.refreshToken(), expiresAt, CalendarConnectionStatus.CONNECTED.name(), connection.connectedAt());
         } catch (RestClientResponseException exception) {
+            logGoogleApiError("refresh access token", exception);
             connectionStatusUpdater.markReauthRequired(connection.userId());
             throw new BusinessException(CalendarIntegrationErrorCode.REAUTH_REQUIRED);
         }
@@ -327,10 +344,28 @@ public class GoogleCalendarIntegrationService {
             event.put("end", Map.of("date", endDate.toString()));
         } else {
             Instant end = schedule.endAt() != null ? schedule.endAt() : start.plus(30, ChronoUnit.MINUTES);
-            event.put("start", Map.of("dateTime", start.atZone(SERVICE_ZONE).toOffsetDateTime().toString(), "timeZone", SERVICE_ZONE.getId()));
-            event.put("end", Map.of("dateTime", end.atZone(SERVICE_ZONE).toOffsetDateTime().toString(), "timeZone", SERVICE_ZONE.getId()));
+            event.put("start", Map.of("dateTime", formatGoogleDateTime(start), "timeZone", SERVICE_ZONE.getId()));
+            event.put("end", Map.of("dateTime", formatGoogleDateTime(end), "timeZone", SERVICE_ZONE.getId()));
         }
         return event;
+    }
+
+    static String formatGoogleDateTime(Instant value) {
+        return value.atZone(SERVICE_ZONE).toOffsetDateTime().format(GOOGLE_DATE_TIME_FORMAT);
+    }
+
+    private void logGoogleApiError(String operation, RestClientResponseException exception) {
+        String reason = null;
+        try {
+            JsonNode errors = jsonMapper.readTree(exception.getResponseBodyAsString()).path("error").path("errors");
+            if (errors.isArray() && !errors.isEmpty()) {
+                reason = errors.get(0).path("reason").asText(null);
+            }
+        } catch (JacksonException ignored) {
+            // The response body may not be JSON; status information is still useful.
+        }
+        log.warn("Google Calendar API error. operation={} status={} statusText={} reason={}",
+                operation, exception.getStatusCode().value(), exception.getStatusText(), reason);
     }
 
     private CalendarExportResponse toResponse(long scheduleId, String eventId, Instant syncedAt) {

@@ -49,7 +49,11 @@ class AdminStatisticsControllerTest {
                         new Analysis(10, 7, 2, 1, 0, 0.7, 10,
                                 new DurationMs(20_000L, 90_000L),
                                 List.of(new AdminStatisticsResponse.FileTypeAnalysis(
-                                        AnalysisFileType.PDF, 10, 7, 2, 1, 0))),
+                                        AnalysisFileType.PDF, 10, 7, 2, 1, 0,
+                                        new DurationMs(20_000L, 90_000L))),
+                                List.of(new AdminStatisticsResponse.DailyAnalysis(
+                                        LocalDate.of(2026, 11, 1), 3)),
+                                List.of()),
                         true));
 
         mockMvc.perform(get("/api/admin/statistics")

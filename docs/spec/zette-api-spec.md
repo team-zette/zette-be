@@ -1186,8 +1186,15 @@ Google(P1)과 톡캘린더(Kakao, P3)는 **경로의 제공자 이름만 다르�
         "succeededCount": 7,
         "failedCount": 2,
         "timedOutCount": 1,
-        "processingCount": 0
+        "processingCount": 0,
+        "durationMs": { "p50": 20000, "p95": 90000 }
       }
+    ],
+    "daily": [
+      { "date": "2026-11-01", "requestCount": 3 }
+    ],
+    "failureByCode": [
+      { "failureCode": "OCR_FAILED", "count": 2 }
     ]
   },
   "hasData": true
@@ -1199,6 +1206,9 @@ Google(P1)과 톡캘린더(Kakao, P3)는 **경로의 제공자 이름만 다르�
 | 기간 | Asia/Seoul 기준 시작일 00:00 포함 ~ 종료일 다음날 00:00 미포함, **작업 생성 시각** 기준 |
 | 성공률 | 분모 = 기간 내 완료된 성공+실패+시간초과. 0이면 `successRate: null` |
 | 처리시간 | 완료 작업의 생성~완료 소요시간. 데이터 없으면 `p50`/`p95` = null |
+| 파일 유형별 처리시간 | 파일 유형별 완료 작업의 생성~완료 소요시간. 데이터 없으면 `p50`/`p95` = null |
+| 일별 요청 | Asia/Seoul 기준 작업 생성일별 종료+처리 중 요청 수. 기간 내 모든 날짜를 반환 |
+| 실패 원인 | `analysis_stats.failure_code`에 보존된 실패 코드별 종료 건수 |
 | 요청·처리 중 | 따로 표시. ERD: 처리 중 수는 `analysis_jobs`에서 세고, 요청 수 = 종료 건수 + 처리 중 건수 |
 | 파일 형식 | `PDF`, `IMAGE`, `HWP`, `DOCX`별로 같은 기준 |
 | 활성 사용자 | 기간 내 보호 API를 사용한 고유 사용자 수 [설계안] (ERD P2 `user_daily_activities`) |

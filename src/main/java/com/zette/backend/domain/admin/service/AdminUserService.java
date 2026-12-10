@@ -5,6 +5,7 @@ import com.zette.backend.domain.admin.dto.response.AdminUserListResponse;
 import com.zette.backend.domain.admin.dto.response.AdminUserResponse;
 import com.zette.backend.domain.admin.dto.response.UpdateUserStatusResponse;
 import com.zette.backend.domain.admin.entity.UserStatusHistory;
+import com.zette.backend.domain.admin.exception.AdminErrorCode;
 import com.zette.backend.domain.admin.repository.UserStatusHistoryRepository;
 import com.zette.backend.domain.member.entity.User;
 import com.zette.backend.domain.member.entity.UserRole;
@@ -66,6 +67,7 @@ public class AdminUserService {
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.NOT_FOUND));
         Instant now = Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
         if (user.getStatus() != request.status()) {
+            preventSuspendingLastAdmin(user, request.status());
             UserStatus previousStatus = user.getStatus();
             user.changeStatus(request.status(), now);
             historyRepository.save(UserStatusHistory.of(
@@ -82,6 +84,17 @@ public class AdminUserService {
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.UNAUTHENTICATED));
         if (user.getRole() != UserRole.ADMIN || !user.isActive()) {
             throw new BusinessException(CommonErrorCode.FORBIDDEN);
+        }
+    }
+
+    private void preventSuspendingLastAdmin(User user, UserStatus requestedStatus) {
+        if (requestedStatus != UserStatus.SUSPENDED
+                || user.getRole() != UserRole.ADMIN
+                || user.getStatus() != UserStatus.ACTIVE) {
+            return;
+        }
+        if (userRepository.countByRoleAndStatus(UserRole.ADMIN, UserStatus.ACTIVE) <= 1) {
+            throw new BusinessException(AdminErrorCode.LAST_ADMIN_CANNOT_BE_SUSPENDED);
         }
     }
 

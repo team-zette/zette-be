@@ -36,6 +36,8 @@ public interface AdminUserControllerDocs {
             content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     @ApiResponse(responseCode = "404", description = "NOT_FOUND",
             content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+    @ApiResponse(responseCode = "409", description = "LAST_ADMIN_CANNOT_BE_SUSPENDED",
+            content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     UpdateUserStatusResponse updateUserStatus(
             @Parameter(hidden = true) Long adminUserId,
             Long userId,

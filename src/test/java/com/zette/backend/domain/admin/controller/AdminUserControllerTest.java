@@ -15,6 +15,7 @@ import com.zette.backend.domain.admin.dto.request.UpdateUserStatusRequest;
 import com.zette.backend.domain.admin.dto.response.AdminUserListResponse;
 import com.zette.backend.domain.admin.dto.response.AdminUserResponse;
 import com.zette.backend.domain.admin.dto.response.UpdateUserStatusResponse;
+import com.zette.backend.domain.admin.exception.AdminErrorCode;
 import com.zette.backend.domain.admin.service.AdminUserService;
 import com.zette.backend.domain.member.entity.UserStatus;
 import com.zette.backend.global.exception.BusinessException;
@@ -101,5 +102,18 @@ class AdminUserControllerTest {
         mockMvc.perform(get("/api/admin/users"))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+    }
+
+    @Test
+    void lastAdminCannotBeSuspended() throws Exception {
+        when(adminUserService.updateUserStatus(eq(1L), eq(1L), any(UpdateUserStatusRequest.class)))
+                .thenThrow(new BusinessException(AdminErrorCode.LAST_ADMIN_CANNOT_BE_SUSPENDED));
+
+        mockMvc.perform(patch("/api/admin/users/1")
+                        .with(csrf())
+                        .contentType("application/json")
+                        .content("{\"status\":\"SUSPENDED\",\"reason\":\"운영 정책 위반\"}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("LAST_ADMIN_CANNOT_BE_SUSPENDED"));
     }
 }

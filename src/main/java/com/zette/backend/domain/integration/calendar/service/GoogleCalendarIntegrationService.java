@@ -309,7 +309,7 @@ public class GoogleCalendarIntegrationService {
     private Schedule findSchedule(long userId, long scheduleId) {
         try {
             return jdbcTemplate.queryForObject(
-                    "SELECT id, name, start_at, end_at, deadline_at, all_day FROM schedules WHERE id = ? AND user_id = ? AND deleted_at IS NULL",
+                    "SELECT id, name, start_at, end_at, deadline_at, all_day FROM schedules WHERE id = ? AND user_id = ? AND deleted_at IS NULL FOR UPDATE",
                     (resultSet, rowNum) -> new Schedule(
                             resultSet.getLong("id"), resultSet.getString("name"),
                             timestamp(resultSet.getTimestamp("start_at")), timestamp(resultSet.getTimestamp("end_at")),
@@ -323,7 +323,7 @@ public class GoogleCalendarIntegrationService {
 
     private EventMapping findEventMapping(long scheduleId) {
         List<EventMapping> mappings = jdbcTemplate.query(
-                "SELECT external_event_id, synced_at FROM external_calendar_events WHERE schedule_id = ? AND provider = ?",
+                "SELECT external_event_id, synced_at FROM external_calendar_events WHERE schedule_id = ? AND provider = ? FOR UPDATE",
                 (resultSet, rowNum) -> new EventMapping(resultSet.getString("external_event_id"), timestamp(resultSet.getTimestamp("synced_at"))),
                 scheduleId,
                 PROVIDER);

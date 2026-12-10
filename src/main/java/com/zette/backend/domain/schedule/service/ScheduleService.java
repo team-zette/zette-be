@@ -2,6 +2,7 @@ package com.zette.backend.domain.schedule.service;
 
 import com.zette.backend.domain.schedule.dto.request.UpdateScheduleRequest;
 import com.zette.backend.domain.schedule.dto.response.CreateSchedulesResponse;
+import com.zette.backend.domain.schedule.dto.response.GoogleCalendarSyncResponse;
 import com.zette.backend.domain.schedule.dto.response.ScheduleResponse;
 import com.zette.backend.domain.schedule.dto.response.SkippedScheduleItemResponse;
 import com.zette.backend.domain.schedule.exception.ScheduleErrorCode;
@@ -12,6 +13,7 @@ import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
+import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
@@ -87,9 +89,12 @@ public class ScheduleService {
         }
 
         StringBuilder query = new StringBuilder("""
-                SELECT id, job_id, source_item_id, type, name, start_at, end_at, deadline_at, all_day
-                FROM schedules
-                WHERE user_id = ? AND deleted_at IS NULL
+                SELECT s.id, s.job_id, s.source_item_id, s.type, s.name, s.start_at, s.end_at, s.deadline_at, s.all_day,
+                       e.external_event_id, e.last_result, e.synced_at
+                FROM schedules s
+                LEFT JOIN external_calendar_events e
+                    ON e.schedule_id = s.id AND e.provider = 'GOOGLE'
+                WHERE s.user_id = ? AND s.deleted_at IS NULL
                 """);
         List<Object> parameters = new ArrayList<>();
         parameters.add(userId);
@@ -189,7 +194,8 @@ public class ScheduleService {
     public Optional<ScheduleSyncTarget> findLinkedScheduleForUpdate(long sourceItemId) {
         return jdbcTemplate.query(
                         """
-                        SELECT id, job_id, source_item_id, type, name, start_at, end_at, deadline_at, all_day
+                        SELECT id, job_id, source_item_id, type, name, start_at, end_at, deadline_at, all_day,
+                               NULL AS external_event_id, NULL AS last_result, NULL AS synced_at
                         FROM schedules
                         WHERE source_item_id = ? AND deleted_at IS NULL
                         FOR UPDATE
@@ -206,7 +212,8 @@ public class ScheduleService {
     public Optional<ScheduleSyncValue> findActiveScheduleForUpdate(long scheduleId) {
         return jdbcTemplate.query(
                         """
-                        SELECT id, job_id, source_item_id, type, name, start_at, end_at, deadline_at, all_day
+                        SELECT id, job_id, source_item_id, type, name, start_at, end_at, deadline_at, all_day,
+                               NULL AS external_event_id, NULL AS last_result, NULL AS synced_at
                         FROM schedules
                         WHERE id = ? AND deleted_at IS NULL
                         FOR UPDATE
@@ -291,9 +298,12 @@ public class ScheduleService {
     private ScheduleResponse findOwnedScheduleForUpdate(long userId, long scheduleId) {
         List<ScheduleResponse> schedules = jdbcTemplate.query(
                 """
-                SELECT id, job_id, source_item_id, type, name, start_at, end_at, deadline_at, all_day
-                FROM schedules
-                WHERE id = ? AND user_id = ? AND deleted_at IS NULL
+                SELECT s.id, s.job_id, s.source_item_id, s.type, s.name, s.start_at, s.end_at, s.deadline_at, s.all_day,
+                       e.external_event_id, e.last_result, e.synced_at
+                FROM schedules s
+                LEFT JOIN external_calendar_events e
+                    ON e.schedule_id = s.id AND e.provider = 'GOOGLE'
+                WHERE s.id = ? AND s.user_id = ? AND s.deleted_at IS NULL
                 FOR UPDATE
                 """,
                 this::toScheduleResponse,
@@ -308,9 +318,12 @@ public class ScheduleService {
     private ScheduleResponse findOwnedSchedule(long userId, long scheduleId) {
         List<ScheduleResponse> schedules = jdbcTemplate.query(
                 """
-                SELECT id, job_id, source_item_id, type, name, start_at, end_at, deadline_at, all_day
-                FROM schedules
-                WHERE id = ? AND user_id = ? AND deleted_at IS NULL
+                SELECT s.id, s.job_id, s.source_item_id, s.type, s.name, s.start_at, s.end_at, s.deadline_at, s.all_day,
+                       e.external_event_id, e.last_result, e.synced_at
+                FROM schedules s
+                LEFT JOIN external_calendar_events e
+                    ON e.schedule_id = s.id AND e.provider = 'GOOGLE'
+                WHERE s.id = ? AND s.user_id = ? AND s.deleted_at IS NULL
                 """,
                 this::toScheduleResponse,
                 scheduleId,
@@ -447,9 +460,12 @@ public class ScheduleService {
     private List<ScheduleResponse> findSchedules(long jobId) {
         return jdbcTemplate.query(
                 """
-                SELECT id, job_id, source_item_id, type, name, start_at, end_at, deadline_at, all_day
-                FROM schedules
-                WHERE job_id = ? AND deleted_at IS NULL
+                SELECT s.id, s.job_id, s.source_item_id, s.type, s.name, s.start_at, s.end_at, s.deadline_at, s.all_day,
+                       e.external_event_id, e.last_result, e.synced_at
+                FROM schedules s
+                LEFT JOIN external_calendar_events e
+                    ON e.schedule_id = s.id AND e.provider = 'GOOGLE'
+                WHERE s.job_id = ? AND s.deleted_at IS NULL
                 ORDER BY id
                 """,
                 this::toScheduleResponse,
@@ -506,7 +522,13 @@ public class ScheduleService {
                 resultSet.getString("name"),
                 formatDate(resultSet, "start_at", allDay),
                 formatDate(resultSet, "end_at", allDay),
-                formatDate(resultSet, "deadline_at", allDay));
+                formatDate(resultSet, "deadline_at", allDay),
+                resultSet.getString("external_event_id") == null
+                        ? GoogleCalendarSyncResponse.notRegistered()
+                        : new GoogleCalendarSyncResponse(
+                                true,
+                                resultSet.getString("last_result"),
+                                timestamp(resultSet.getTimestamp("synced_at"))));
     }
 
     private String scheduleType(String type) {
@@ -526,6 +548,10 @@ public class ScheduleService {
             return timestamp.toInstant().atZone(SERVICE_TIME_ZONE).toLocalDate().toString();
         }
         return timestamp.toInstant().atZone(SERVICE_TIME_ZONE).toOffsetDateTime().toString();
+    }
+
+    private Instant timestamp(Timestamp timestamp) {
+        return timestamp == null ? null : timestamp.toInstant();
     }
 
     private Timestamp toTimestamp(LocalDate date) {

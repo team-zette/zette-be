@@ -852,6 +852,15 @@
 | `startDate` | string \| null | 기간 시작 (날짜 또는 시각) |
 | `endDate` | string \| null | 기간 종료 |
 | `deadline` | string \| null | 최종 마감 |
+| `googleCalendar` | object | Google Calendar 등록·동기화 상태 |
+
+`googleCalendar` 객체는 다음 필드를 포함한다.
+
+| 필드 | 타입 | 설명 |
+|---|---|---|
+| `registered` | boolean | Google Calendar 외부 이벤트 매핑 존재 여부 |
+| `status` | string \| null | 최근 동기화 결과 (`SUCCEEDED`, `FAILED`). 미등록이면 `null` |
+| `syncedAt` | string \| null | 최근 동기화 시각. 미등록이면 `null` |
 
 - `PERIOD`는 `startDate`·`endDate`를, `DEADLINE`은 `deadline`을 채움.
 - 날짜 형식 (확정: timestamp + `all_day`): `all_day=true`면 `"2026-11-10"`, 시각이 있으면 `"2026-11-10T18:00:00+09:00"`. AI의 `exact_datetime`, 시각 있는 `date_range`는 시각을 그대로 보존.

@@ -16,6 +16,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.zette.backend.domain.schedule.dto.request.UpdateScheduleRequest;
 import com.zette.backend.domain.schedule.dto.response.CreateSchedulesResponse;
+import com.zette.backend.domain.schedule.dto.response.GoogleCalendarSyncResponse;
 import com.zette.backend.domain.schedule.dto.response.ScheduleResponse;
 import com.zette.backend.domain.schedule.exception.ScheduleErrorCode;
 import com.zette.backend.domain.schedule.service.ScheduleService;
@@ -23,6 +24,7 @@ import com.zette.backend.support.MockMvcTestSecurityConfig;
 import com.zette.backend.global.exception.BusinessException;
 import com.zette.backend.global.exception.CommonErrorCode;
 import java.util.List;
+import java.time.Instant;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
@@ -73,7 +75,9 @@ class ScheduleControllerTest {
                         .param("to", "2026-12-31"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.items[0].scheduleId").value(31))
-                .andExpect(jsonPath("$.items[0].type").value("DEADLINE"));
+                .andExpect(jsonPath("$.items[0].type").value("DEADLINE"))
+                .andExpect(jsonPath("$.items[0].googleCalendar.registered").value(true))
+                .andExpect(jsonPath("$.items[0].googleCalendar.status").value("SUCCEEDED"));
 
         verify(scheduleService).getSchedules(1L, "2026-12-01", "2026-12-31");
     }
@@ -142,6 +146,7 @@ class ScheduleControllerTest {
 
     private ScheduleResponse deadlineSchedule(long scheduleId) {
         return new ScheduleResponse(
-                scheduleId, 123L, 11L, "DEADLINE", "서류 제출 마감", null, null, "2026-12-10");
+                scheduleId, 123L, 11L, "DEADLINE", "서류 제출 마감", null, null, "2026-12-10",
+                new GoogleCalendarSyncResponse(true, "SUCCEEDED", Instant.parse("2026-12-10T01:00:00Z")));
     }
 }

@@ -10,20 +10,27 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import java.time.Instant;
 import org.springframework.stereotype.Component;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.web.servlet.HandlerInterceptor;
+import java.util.Optional;
+import org.springframework.beans.factory.annotation.Autowired;
 
 /** 세션에 저장된 사용자의 최신 계정 상태를 보호 API 요청마다 확인한다. */
 @Component
-@ConditionalOnBean({UserRepository.class, UserActivityService.class})
 public class ActiveUserInterceptor implements HandlerInterceptor {
 
-    private final UserRepository userRepository;
-    private final UserActivityService userActivityService;
+    private final Optional<UserRepository> userRepository;
+    private final Optional<UserActivityService> userActivityService;
 
-    public ActiveUserInterceptor(UserRepository userRepository, UserActivityService userActivityService) {
+    @Autowired
+    public ActiveUserInterceptor(
+            Optional<UserRepository> userRepository,
+            Optional<UserActivityService> userActivityService) {
         this.userRepository = userRepository;
         this.userActivityService = userActivityService;
+    }
+
+    public ActiveUserInterceptor(UserRepository userRepository, UserActivityService userActivityService) {
+        this(Optional.of(userRepository), Optional.of(userActivityService));
     }
 
     @Override
@@ -39,12 +46,15 @@ public class ActiveUserInterceptor implements HandlerInterceptor {
         if (request.getRequestURI().equals("/api/auth/logout")) {
             return true;
         }
-        User user = userRepository.findById(number.longValue())
+        if (userRepository.isEmpty() || userActivityService.isEmpty()) {
+            return true;
+        }
+        User user = userRepository.get().findById(number.longValue())
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.UNAUTHENTICATED));
         if (!user.isActive()) {
             throw new BusinessException(CommonErrorCode.FORBIDDEN);
         }
-        userActivityService.record(number.longValue(), Instant.now());
+        userActivityService.get().record(number.longValue(), Instant.now());
         return true;
     }
 }

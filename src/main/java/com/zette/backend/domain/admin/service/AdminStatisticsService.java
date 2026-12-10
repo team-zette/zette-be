@@ -84,7 +84,7 @@ public class AdminStatisticsService {
                 .map(type -> toFileTypeAnalysis(type, byFileType.getOrDefault(type, List.of()),
                         processingCountFor(type, rangeStart, rangeEnd)))
                 .toList();
-        long activeUserCount = activityRepository.countDistinctUserIdByActivityDateBetween(from, to);
+        long activeUserCount = activityRepository.countActiveUsers(from, to);
         boolean hasData = requestCount > 0 || activeUserCount > 0;
         return new AdminStatisticsResponse(
                 from,

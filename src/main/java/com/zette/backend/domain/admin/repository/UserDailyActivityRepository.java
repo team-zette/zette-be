@@ -20,5 +20,7 @@ public interface UserDailyActivityRepository extends JpaRepository<UserDailyActi
             @Param("activityDate") LocalDate activityDate,
             @Param("createdAt") Instant createdAt);
 
-    long countDistinctUserIdByActivityDateBetween(LocalDate from, LocalDate to);
+    @Query("select count(distinct activity.userId) from UserDailyActivity activity "
+            + "where activity.activityDate between :from and :to")
+    long countActiveUsers(@Param("from") LocalDate from, @Param("to") LocalDate to);
 }

@@ -57,7 +57,7 @@ class AdminStatisticsServiceTest {
                 any(), any(), eq(AnalysisJobStatus.PROCESSING))).thenReturn(1L);
         when(analysisJobRepository.countByCreatedAtGreaterThanEqualAndCreatedAtLessThanAndStatusAndFileType(
                 any(), any(), eq(AnalysisJobStatus.PROCESSING), any())).thenReturn(0L);
-        when(activityRepository.countDistinctUserIdByActivityDateBetween(from, to)).thenReturn(2L);
+        when(activityRepository.countActiveUsers(from, to)).thenReturn(2L);
 
         AdminStatisticsResponse result = service.getStatistics(10L, from, to);
 

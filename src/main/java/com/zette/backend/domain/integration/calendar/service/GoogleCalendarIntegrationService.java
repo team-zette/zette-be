@@ -249,9 +249,12 @@ public class GoogleCalendarIntegrationService {
         try {
             GoogleCalendarClient.TokenResponse token = calendarClient.refreshAccessToken(tokenCipher.decrypt(connection.refreshToken()));
             Instant expiresAt = Instant.now().plus(token.expiresIn());
+            String encryptedAccessToken = tokenCipher.encrypt(token.accessToken());
             connectionStatusUpdater.saveRefreshedAccessToken(
-                    connection.id(), tokenCipher.encrypt(token.accessToken()), Timestamp.from(expiresAt));
-            return findConnection(connection.userId());
+                    connection.id(), encryptedAccessToken, Timestamp.from(expiresAt));
+            return new Connection(
+                    connection.id(), connection.userId(), connection.calendarId(), encryptedAccessToken,
+                    connection.refreshToken(), expiresAt, CalendarConnectionStatus.CONNECTED.name(), connection.connectedAt());
         } catch (RestClientResponseException exception) {
             connectionStatusUpdater.markReauthRequired(connection.userId());
             throw new BusinessException(CalendarIntegrationErrorCode.REAUTH_REQUIRED);

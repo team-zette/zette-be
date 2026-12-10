@@ -4,6 +4,7 @@ import com.zette.backend.global.security.LoginUserArgumentResolver;
 import com.zette.backend.global.security.ActiveUserInterceptor;
 import java.util.List;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.web.method.support.HandlerMethodArgumentResolver;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
@@ -11,13 +12,13 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 public class WebConfig implements WebMvcConfigurer {
 
     private final LoginUserArgumentResolver loginUserArgumentResolver;
-    private final ActiveUserInterceptor activeUserInterceptor;
+    private final ObjectProvider<ActiveUserInterceptor> activeUserInterceptorProvider;
 
     public WebConfig(
             LoginUserArgumentResolver loginUserArgumentResolver,
-            ActiveUserInterceptor activeUserInterceptor) {
+            ObjectProvider<ActiveUserInterceptor> activeUserInterceptorProvider) {
         this.loginUserArgumentResolver = loginUserArgumentResolver;
-        this.activeUserInterceptor = activeUserInterceptor;
+        this.activeUserInterceptorProvider = activeUserInterceptorProvider;
     }
 
     @Override
@@ -28,6 +29,9 @@ public class WebConfig implements WebMvcConfigurer {
     @Override
     public void addInterceptors(
             org.springframework.web.servlet.config.annotation.InterceptorRegistry registry) {
-        registry.addInterceptor(activeUserInterceptor).addPathPatterns("/api/**");
+        ActiveUserInterceptor interceptor = activeUserInterceptorProvider.getIfAvailable();
+        if (interceptor != null) {
+            registry.addInterceptor(interceptor).addPathPatterns("/api/**");
+        }
     }
 }

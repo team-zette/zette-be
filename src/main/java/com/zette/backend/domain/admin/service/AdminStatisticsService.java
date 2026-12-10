@@ -157,6 +157,7 @@ public class AdminStatisticsService {
 
     private DurationMs duration(List<AnalysisStat> stats) {
         List<Long> durations = stats.stream()
+                .filter(stat -> stat.getStatus() == AnalysisJobStatus.SUCCEEDED)
                 .map(stat -> Duration.between(stat.getCreatedAt(), stat.getCompletedAt()).toMillis())
                 .sorted(Comparator.naturalOrder())
                 .toList();

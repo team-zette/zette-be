@@ -73,9 +73,9 @@ class AdminStatisticsServiceTest {
         assertThat(result.analysis().processingCount()).isEqualTo(1);
         assertThat(result.analysis().successRate()).isEqualTo(0.5);
         assertThat(result.analysis().durationMs().p50()).isEqualTo(20_000L);
-        assertThat(result.analysis().durationMs().p95()).isEqualTo(90_000L);
+        assertThat(result.analysis().durationMs().p95()).isEqualTo(20_000L);
         assertThat(result.analysis().byFileType().get(0).durationMs().p50()).isEqualTo(20_000L);
-        assertThat(result.analysis().byFileType().get(0).durationMs().p95()).isEqualTo(90_000L);
+        assertThat(result.analysis().byFileType().get(0).durationMs().p95()).isEqualTo(20_000L);
         assertThat(result.analysis().daily())
                 .extracting(AdminStatisticsResponse.DailyAnalysis::requestCount)
                 .containsExactly(1L, 1L, 0L);
@@ -111,7 +111,9 @@ class AdminStatisticsServiceTest {
         when(stat.getFileType()).thenReturn(fileType);
         when(stat.getStatus()).thenReturn(status);
         when(stat.getCreatedAt()).thenReturn(Instant.parse(createdAt));
-        when(stat.getCompletedAt()).thenReturn(Instant.parse(completedAt));
+        if (status == AnalysisJobStatus.SUCCEEDED) {
+            when(stat.getCompletedAt()).thenReturn(Instant.parse(completedAt));
+        }
         return stat;
     }
 }

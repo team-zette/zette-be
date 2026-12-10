@@ -77,14 +77,16 @@ public class HttpAiAnalysisClient implements AiAnalysisClient {
     @Override
     public AiAnalysisResponse analyze(AiAnalysisRequest request, Path file) {
         Instant deadline = request.deadlineAt().toInstant();
-        Duration remaining = remainingUntil(deadline);
+        remainingUntil(deadline);
 
+        // 파일을 먼저 읽고 남은 시간을 다시 계산한다. 읽는 동안 마감이 지나면 AI 호출을 시작하지 않는다.
         String boundary = "zette-" + UUID.randomUUID();
+        BodyPublisher body = multipartBody(boundary, request, file);
         HttpRequest httpRequest = HttpRequest.newBuilder(analyzeUri)
-                .timeout(remaining)
+                .timeout(remainingUntil(deadline))
                 .header("Content-Type", "multipart/form-data; boundary=" + boundary)
                 .header("Accept", "application/json")
-                .POST(multipartBody(boundary, request, file))
+                .POST(body)
                 .build();
 
         HttpResponse<byte[]> response = send(httpRequest, deadline);

@@ -37,6 +37,7 @@ public interface GoogleCalendarIntegrationControllerDocs {
     @ApiResponses({
             @ApiResponse(responseCode = "201", description = "외부 이벤트 등록 완료", content = @Content(schema = @Schema(implementation = CalendarExportResponse.class))),
             @ApiResponse(responseCode = "200", description = "기존 외부 이벤트 반환 또는 수정 완료", content = @Content(schema = @Schema(implementation = CalendarExportResponse.class))),
+            @ApiResponse(responseCode = "404", description = "일정 또는 기존 외부 이벤트를 찾을 수 없음"),
             @ApiResponse(responseCode = "409", description = "날짜 없음 또는 재인증 필요"),
             @ApiResponse(responseCode = "502", description = "Google Calendar 처리 실패")
     })

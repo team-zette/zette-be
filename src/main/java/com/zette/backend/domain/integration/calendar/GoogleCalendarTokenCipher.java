@@ -58,6 +58,9 @@ public class GoogleCalendarTokenCipher {
         try {
             requireKey();
             byte[] payload = Base64.getDecoder().decode(value);
+            if (payload.length <= IV_LENGTH) {
+                throw new IllegalArgumentException("암호화된 토큰 길이가 유효하지 않습니다.");
+            }
             byte[] iv = new byte[IV_LENGTH];
             byte[] encrypted = new byte[payload.length - IV_LENGTH];
             System.arraycopy(payload, 0, iv, 0, IV_LENGTH);

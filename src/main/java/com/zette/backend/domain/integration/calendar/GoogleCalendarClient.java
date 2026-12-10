@@ -69,6 +69,14 @@ public class GoogleCalendarClient {
                 .toBodilessEntity();
     }
 
+    public void verifyEvent(String accessToken, String calendarId, String eventId) {
+        restClient.get()
+                .uri(CALENDAR_API_URL + "/calendars/{calendarId}/events/{eventId}", calendarId, eventId)
+                .headers(headers -> headers.setBearerAuth(accessToken))
+                .retrieve()
+                .toBodilessEntity();
+    }
+
     private TokenResponse tokenRequest(MultiValueMap<String, String> form) {
         Map<String, Object> response = restClient.post()
                 .uri(TOKEN_URL)

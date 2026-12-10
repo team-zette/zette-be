@@ -10,6 +10,7 @@ import com.zette.backend.domain.integration.calendar.dto.CalendarConnectionRespo
 import com.zette.backend.domain.integration.calendar.dto.CalendarExportResponse;
 import com.zette.backend.global.exception.BusinessException;
 import com.zette.backend.global.exception.CommonErrorCode;
+import com.zette.backend.global.security.SessionSecurityConstants;
 import jakarta.servlet.http.HttpSession;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
@@ -40,6 +41,7 @@ public class GoogleCalendarIntegrationService {
     private final JdbcTemplate jdbcTemplate;
     private final GoogleCalendarClient calendarClient;
     private final GoogleCalendarTokenCipher tokenCipher;
+    private final CalendarConnectionStatusUpdater connectionStatusUpdater;
     private final String clientId;
     private final String redirectUri;
     private final String frontendUrl;
@@ -48,12 +50,14 @@ public class GoogleCalendarIntegrationService {
             JdbcTemplate jdbcTemplate,
             GoogleCalendarClient calendarClient,
             GoogleCalendarTokenCipher tokenCipher,
+            CalendarConnectionStatusUpdater connectionStatusUpdater,
             @Value("${spring.security.oauth2.client.registration.google.client-id:}") String clientId,
             @Value("${zette.google-calendar.redirect-uri:http://localhost:8080/api/integrations/google-calendar/callback}") String redirectUri,
             @Value("${zette.frontend.url:http://localhost:5173}") String frontendUrl) {
         this.jdbcTemplate = jdbcTemplate;
         this.calendarClient = calendarClient;
         this.tokenCipher = tokenCipher;
+        this.connectionStatusUpdater = connectionStatusUpdater;
         this.clientId = clientId;
         this.redirectUri = redirectUri;
         this.frontendUrl = frontendUrl;
@@ -96,10 +100,11 @@ public class GoogleCalendarIntegrationService {
         if (expectedState == null || state == null || !state.equals(expectedState)) {
             throw new BusinessException(CommonErrorCode.INVALID_REQUEST, "Google Calendar 연결 상태가 유효하지 않습니다.");
         }
-        Object userIdValue = session.getAttribute("zette.user-id");
-        if (!(userIdValue instanceof Long userId) || code == null || code.isBlank()) {
+        Object userIdValue = session.getAttribute(SessionSecurityConstants.USER_ID_ATTRIBUTE);
+        if (!(userIdValue instanceof Number userIdValueAsNumber) || code == null || code.isBlank()) {
             throw new BusinessException(CommonErrorCode.INVALID_REQUEST);
         }
+        long userId = userIdValueAsNumber.longValue();
         try {
             GoogleCalendarClient.TokenResponse token = calendarClient.exchangeCode(code, redirectUri);
             Instant now = Instant.now();
@@ -131,13 +136,27 @@ public class GoogleCalendarIntegrationService {
     @Transactional
     public void disconnect(long userId) {
         jdbcTemplate.update(
-                "DELETE FROM external_calendar_connections WHERE user_id = ? AND provider = ?",
+                """
+                UPDATE external_calendar_connections
+                SET status = 'DISCONNECTED', access_token = NULL, refresh_token = NULL,
+                    access_token_expires_at = NULL, updated_at = CURRENT_TIMESTAMP(6)
+                WHERE user_id = ? AND provider = ?
+                """,
                 userId,
                 PROVIDER);
     }
 
     public String frontendIntegrationResultUrl(boolean connected) {
-        return frontendUrl + "/settings/integrations?result=" + (connected ? "connected" : "failed");
+        return frontendIntegrationResultUrl(connected, null);
+    }
+
+    public String frontendIntegrationResultUrl(boolean connected, String errorCode) {
+        String result = frontendUrl + "/settings/integrations?result=" + (connected ? "connected" : "failed");
+        return errorCode == null ? result : result + "&code=" + encode(errorCode);
+    }
+
+    public void cancelAuthorization(HttpSession session) {
+        session.removeAttribute(STATE_SESSION_KEY);
     }
 
     @Transactional
@@ -147,25 +166,38 @@ public class GoogleCalendarIntegrationService {
         Connection usableConnection = refreshIfNeeded(connection);
         EventMapping mapping = findEventMapping(scheduleId);
         if (action == CalendarExportAction.CREATE && mapping != null) {
-            return new ExportOutcome(false, toResponse(scheduleId, mapping.externalEventId(), mapping.syncedAt()));
+            try {
+                calendarClient.verifyEvent(
+                        tokenCipher.decrypt(usableConnection.accessToken()), usableConnection.calendarId(), mapping.externalEventId());
+                return new ExportOutcome(false, toResponse(scheduleId, mapping.externalEventId(), mapping.syncedAt()));
+            } catch (RestClientResponseException exception) {
+                if (isMissingExternalEvent(exception)) {
+                    deleteEventMapping(scheduleId);
+                    mapping = null;
+                } else if (exception.getStatusCode().value() == 401) {
+                    connectionStatusUpdater.markReauthRequired(userId);
+                    throw new BusinessException(CalendarIntegrationErrorCode.REAUTH_REQUIRED);
+                } else {
+                    throw new BusinessException(CalendarIntegrationErrorCode.EXTERNAL_SERVICE_ERROR);
+                }
+            }
         }
         if (action == CalendarExportAction.UPDATE && mapping == null) {
             throw new BusinessException(CommonErrorCode.NOT_FOUND, "등록된 Google Calendar 이벤트를 찾을 수 없습니다.");
         }
 
         Map<String, Object> event = toGoogleEvent(schedule);
+        String accessToken = tokenCipher.decrypt(usableConnection.accessToken());
         try {
             String eventId = mapping == null
-                    ? calendarClient.createEvent(tokenCipher.decrypt(usableConnection.accessToken()), usableConnection.calendarId(), event)
+                    ? calendarClient.createEvent(accessToken, usableConnection.calendarId(), event)
                     : mapping.externalEventId();
             if (mapping != null) {
-                calendarClient.updateEvent(tokenCipher.decrypt(usableConnection.accessToken()), usableConnection.calendarId(), eventId, event);
+                calendarClient.updateEvent(accessToken, usableConnection.calendarId(), eventId, event);
             }
             Instant syncedAt = Instant.now();
             if (mapping == null) {
-                jdbcTemplate.update(
-                        "INSERT INTO external_calendar_events (connection_id, schedule_id, provider, external_event_id, synced_at, last_result) VALUES (?, ?, ?, ?, ?, ?)",
-                        usableConnection.id(), scheduleId, PROVIDER, eventId, Timestamp.from(syncedAt), CalendarExportResult.SUCCEEDED.name());
+                insertEventMapping(usableConnection.id(), scheduleId, eventId, syncedAt);
             } else {
                 jdbcTemplate.update(
                         "UPDATE external_calendar_events SET connection_id = ?, synced_at = ?, last_result = ? WHERE schedule_id = ? AND provider = ?",
@@ -174,8 +206,23 @@ public class GoogleCalendarIntegrationService {
             return new ExportOutcome(mapping == null, toResponse(scheduleId, eventId, syncedAt));
         } catch (RestClientResponseException exception) {
             if (exception.getStatusCode().value() == 401) {
-                markReauthRequired(userId);
+                connectionStatusUpdater.markReauthRequired(userId);
                 throw new BusinessException(CalendarIntegrationErrorCode.REAUTH_REQUIRED);
+            }
+            if (mapping != null && isMissingExternalEvent(exception)) {
+                deleteEventMapping(scheduleId);
+                try {
+                    String recreatedEventId = calendarClient.createEvent(accessToken, usableConnection.calendarId(), event);
+                    Instant syncedAt = Instant.now();
+                    insertEventMapping(usableConnection.id(), scheduleId, recreatedEventId, syncedAt);
+                    return new ExportOutcome(true, toResponse(scheduleId, recreatedEventId, syncedAt));
+                } catch (RestClientResponseException recreateException) {
+                    if (recreateException.getStatusCode().value() == 401) {
+                        connectionStatusUpdater.markReauthRequired(userId);
+                        throw new BusinessException(CalendarIntegrationErrorCode.REAUTH_REQUIRED);
+                    }
+                    throw new BusinessException(CalendarIntegrationErrorCode.EXTERNAL_SERVICE_ERROR);
+                }
             }
             throw new BusinessException(CalendarIntegrationErrorCode.EXTERNAL_SERVICE_ERROR);
         }
@@ -189,7 +236,7 @@ public class GoogleCalendarIntegrationService {
             return connection;
         }
         if (connection.refreshToken() == null) {
-            markReauthRequired(connection.userId());
+            connectionStatusUpdater.markReauthRequired(connection.userId());
             throw new BusinessException(CalendarIntegrationErrorCode.REAUTH_REQUIRED);
         }
         try {
@@ -200,7 +247,7 @@ public class GoogleCalendarIntegrationService {
                     tokenCipher.encrypt(token.accessToken()), Timestamp.from(expiresAt), connection.id());
             return findConnection(connection.userId());
         } catch (RestClientResponseException exception) {
-            markReauthRequired(connection.userId());
+            connectionStatusUpdater.markReauthRequired(connection.userId());
             throw new BusinessException(CalendarIntegrationErrorCode.REAUTH_REQUIRED);
         }
     }
@@ -281,8 +328,22 @@ public class GoogleCalendarIntegrationService {
         return new CalendarExportResponse(scheduleId, "google", CalendarExportResult.SUCCEEDED.name(), eventId, syncedAt);
     }
 
-    private void markReauthRequired(long userId) {
-        jdbcTemplate.update("UPDATE external_calendar_connections SET status = 'REAUTH_REQUIRED', updated_at = CURRENT_TIMESTAMP(6) WHERE user_id = ? AND provider = ?", userId, PROVIDER);
+    private void insertEventMapping(long connectionId, long scheduleId, String eventId, Instant syncedAt) {
+        jdbcTemplate.update(
+                "INSERT INTO external_calendar_events (connection_id, schedule_id, provider, external_event_id, synced_at, last_result) VALUES (?, ?, ?, ?, ?, ?)",
+                connectionId, scheduleId, PROVIDER, eventId, Timestamp.from(syncedAt), CalendarExportResult.SUCCEEDED.name());
+    }
+
+    private void deleteEventMapping(long scheduleId) {
+        jdbcTemplate.update(
+                "DELETE FROM external_calendar_events WHERE schedule_id = ? AND provider = ?",
+                scheduleId,
+                PROVIDER);
+    }
+
+    private static boolean isMissingExternalEvent(RestClientResponseException exception) {
+        int status = exception.getStatusCode().value();
+        return status == 404 || status == 410;
     }
 
     private static Instant timestamp(Timestamp timestamp) {

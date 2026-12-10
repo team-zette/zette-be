@@ -5,6 +5,7 @@ import com.zette.backend.domain.integration.calendar.dto.CalendarExportRequest;
 import com.zette.backend.domain.integration.calendar.dto.CalendarExportResponse;
 import com.zette.backend.domain.integration.calendar.controller.docs.GoogleCalendarIntegrationControllerDocs;
 import com.zette.backend.domain.integration.calendar.service.GoogleCalendarIntegrationService;
+import com.zette.backend.global.exception.BusinessException;
 import com.zette.backend.global.security.LoginUser;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
@@ -55,11 +56,16 @@ public class GoogleCalendarIntegrationController implements GoogleCalendarIntegr
             HttpSession session,
             HttpServletResponse response) throws IOException {
         if (error != null) {
+            service.cancelAuthorization(session);
             response.sendRedirect(service.frontendIntegrationResultUrl(false));
             return;
         }
-        service.completeAuthorization(session, code, state);
-        response.sendRedirect(service.frontendIntegrationResultUrl(true));
+        try {
+            service.completeAuthorization(session, code, state);
+            response.sendRedirect(service.frontendIntegrationResultUrl(true));
+        } catch (BusinessException exception) {
+            response.sendRedirect(service.frontendIntegrationResultUrl(false, exception.errorCode().code()));
+        }
     }
 
     @DeleteMapping("/integrations/google-calendar")

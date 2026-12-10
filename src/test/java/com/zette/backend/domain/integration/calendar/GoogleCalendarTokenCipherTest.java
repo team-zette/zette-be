@@ -1,6 +1,7 @@
 package com.zette.backend.domain.integration.calendar;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.Base64;
 import org.junit.jupiter.api.Test;
@@ -22,5 +23,12 @@ class GoogleCalendarTokenCipherTest {
     void encryptsSameTokenToDifferentCiphertext() {
         assertThat(cipher.encrypt("access-token"))
                 .isNotEqualTo(cipher.encrypt("access-token"));
+    }
+
+    @Test
+    void rejectsTooShortEncryptedPayload() {
+        assertThatThrownBy(() -> cipher.decrypt("c2hvcnQ="))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("복호화하지 못했습니다");
     }
 }

@@ -309,7 +309,7 @@ public class GoogleCalendarIntegrationService {
     private Schedule findSchedule(long userId, long scheduleId) {
         try {
             return jdbcTemplate.queryForObject(
-                    "SELECT id, name, start_at, end_at, deadline_at, all_day FROM schedules WHERE id = ? AND user_id = ? AND deleted_at IS NULL",
+                    "SELECT id, name, start_at, end_at, deadline_at, all_day FROM schedules WHERE id = ? AND user_id = ? AND deleted_at IS NULL FOR UPDATE",
                     (resultSet, rowNum) -> new Schedule(
                             resultSet.getLong("id"), resultSet.getString("name"),
                             timestamp(resultSet.getTimestamp("start_at")), timestamp(resultSet.getTimestamp("end_at")),

@@ -2,6 +2,7 @@ package com.zette.backend.domain.schedule.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.zette.backend.domain.schedule.dto.response.ScheduleResponse;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
@@ -78,6 +79,37 @@ class ScheduleServiceSyncTest {
                         "2026-11-10T18:00:00+09:00").orElseThrow())
                 .extracting(ScheduleSyncValue::startDate)
                 .isEqualTo("2026-11-01T00:00+09:00");
+    }
+
+    @Test
+    void scheduleListIncludesGoogleCalendarSyncStatus() {
+        long itemId = insertConfirmedItem("FINAL_DEADLINE", "마감", "exact_date", "2026-11-10", null);
+        scheduleService.createSchedules(userId, jobId);
+        long scheduleId = scheduleService.findLinkedScheduleForUpdate(itemId).orElseThrow().scheduleId();
+
+        jdbcTemplate.update(
+                """
+                INSERT INTO external_calendar_connections
+                    (user_id, provider, calendar_id, access_token, refresh_token, access_token_expires_at,
+                     status, connected_at, updated_at)
+                VALUES (?, 'GOOGLE', 'primary', 'encrypted-access-token', NULL, NULL,
+                        'CONNECTED', CURRENT_TIMESTAMP(6), CURRENT_TIMESTAMP(6))
+                """,
+                userId);
+        long connectionId = lastId();
+        jdbcTemplate.update(
+                """
+                INSERT INTO external_calendar_events
+                    (connection_id, schedule_id, provider, external_event_id, synced_at, last_result)
+                VALUES (?, ?, 'GOOGLE', 'google-event-1', CURRENT_TIMESTAMP(6), 'SUCCEEDED')
+                """,
+                connectionId,
+                scheduleId);
+
+        ScheduleResponse schedule = scheduleService.getSchedules(userId, null, null).getFirst();
+        assertThat(schedule.googleCalendar().registered()).isTrue();
+        assertThat(schedule.googleCalendar().status()).isEqualTo("SUCCEEDED");
+        assertThat(schedule.googleCalendar().syncedAt()).isNotNull();
     }
 
     @Test

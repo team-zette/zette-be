@@ -323,7 +323,7 @@ public class GoogleCalendarIntegrationService {
 
     private EventMapping findEventMapping(long scheduleId) {
         List<EventMapping> mappings = jdbcTemplate.query(
-                "SELECT external_event_id, synced_at FROM external_calendar_events WHERE schedule_id = ? AND provider = ?",
+                "SELECT external_event_id, synced_at FROM external_calendar_events WHERE schedule_id = ? AND provider = ? FOR UPDATE",
                 (resultSet, rowNum) -> new EventMapping(resultSet.getString("external_event_id"), timestamp(resultSet.getTimestamp("synced_at"))),
                 scheduleId,
                 PROVIDER);

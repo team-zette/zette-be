@@ -6,6 +6,7 @@ import com.zette.backend.domain.schedule.dto.response.ScheduleListResponse;
 import com.zette.backend.domain.schedule.dto.response.ScheduleResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.enums.ParameterIn;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -44,7 +45,12 @@ public interface ScheduleControllerDocs {
     })
     ResponseEntity<CreateSchedulesResponse> createSchedules(
             @Parameter(hidden = true) Long userId,
-            CreateSchedulesRequest request);
+            CreateSchedulesRequest request,
+            @Parameter(
+                    name = "X-XSRF-TOKEN",
+                    in = ParameterIn.HEADER,
+                    required = true,
+                    description = "브라우저의 XSRF-TOKEN 쿠키 값") String csrfToken);
 
     @Operation(summary = "일정 목록 조회", description = "기간 조건에 맞는 삭제되지 않은 내부 일정을 조회합니다.")
     @ApiResponses({
@@ -80,7 +86,12 @@ public interface ScheduleControllerDocs {
     ScheduleResponse updateSchedule(
             @Parameter(hidden = true) Long userId,
             @Parameter(description = "일정 ID") long scheduleId,
-            JsonNode requestBody);
+            JsonNode requestBody,
+            @Parameter(
+                    name = "X-XSRF-TOKEN",
+                    in = ParameterIn.HEADER,
+                    required = true,
+                    description = "브라우저의 XSRF-TOKEN 쿠키 값") String csrfToken);
 
     @Operation(summary = "일정 삭제", description = "내부 일정을 삭제 표시합니다.")
     @ApiResponses({
@@ -92,5 +103,10 @@ public interface ScheduleControllerDocs {
     })
     ResponseEntity<Void> deleteSchedule(
             @Parameter(hidden = true) Long userId,
-            @Parameter(description = "일정 ID") long scheduleId);
+            @Parameter(description = "일정 ID") long scheduleId,
+            @Parameter(
+                    name = "X-XSRF-TOKEN",
+                    in = ParameterIn.HEADER,
+                    required = true,
+                    description = "브라우저의 XSRF-TOKEN 쿠키 값") String csrfToken);
 }

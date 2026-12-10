@@ -76,6 +76,12 @@ class GoogleCalendarIntegrationConcurrencyTest {
             assertThat(createStarted.await(5, TimeUnit.SECONDS)).isTrue();
             Future<ExportOutcome> second = executor.submit(
                     () -> integrationService.export(userId, scheduleId, CalendarExportAction.CREATE));
+
+            // 잠금이 없으면 두 번째 요청도 createEvent까지 들어오는지 확인한 뒤 첫 요청을 끝낸다.
+            long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(1);
+            while (createCount.get() < 2 && System.nanoTime() < until) {
+                Thread.sleep(20);
+            }
             allowCreateToFinish.countDown();
 
             assertThat(first.get(10, TimeUnit.SECONDS).created()).isTrue();

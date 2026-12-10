@@ -27,6 +27,7 @@ public class MemberService {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.UNAUTHENTICATED));
         return new MeResponse(user.getId(), user.getEmail(), user.getName(),
+                user.getRole(),
                 sessionExpiresAt.truncatedTo(ChronoUnit.SECONDS).atZone(SERVICE_TIME_ZONE).toOffsetDateTime());
     }
 }

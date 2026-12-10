@@ -3,6 +3,7 @@ package com.zette.backend.domain.admin.service;
 import com.zette.backend.domain.admin.dto.request.UpdateUserStatusRequest;
 import com.zette.backend.domain.admin.dto.response.AdminUserListResponse;
 import com.zette.backend.domain.admin.dto.response.AdminUserResponse;
+import com.zette.backend.domain.admin.dto.response.AdminUserListResponse.StatusCounts;
 import com.zette.backend.domain.admin.dto.response.UpdateUserStatusResponse;
 import com.zette.backend.domain.admin.entity.UserStatusHistory;
 import com.zette.backend.domain.admin.exception.AdminErrorCode;
@@ -43,20 +44,36 @@ public class AdminUserService {
         this.sessionRevocationService = sessionRevocationService;
     }
 
-    public AdminUserListResponse getUsers(Long adminUserId, int page, int size, UserStatus status) {
+    public AdminUserListResponse getUsers(Long adminUserId, int page, int size, UserStatus status, String email) {
         requireAdmin(adminUserId);
         if (page < 0 || size < 1 || size > 100) {
             throw new BusinessException(CommonErrorCode.INVALID_REQUEST);
         }
+        String normalizedEmail = email == null ? null : email.strip();
+        if (normalizedEmail != null && normalizedEmail.isEmpty()) {
+            normalizedEmail = null;
+        }
         PageRequest pageable = PageRequest.of(page, size,
                 Sort.by(Sort.Direction.DESC, "createdAt").and(Sort.by(Sort.Direction.DESC, "id")));
-        Page<User> users = status == null
-                ? userRepository.findAll(pageable)
-                : userRepository.findAllByStatus(status, pageable);
+        Page<User> users = findUsers(status, normalizedEmail, pageable);
         List<AdminUserResponse> items = users.getContent().stream()
                 .map(this::toUserResponse)
                 .toList();
-        return new AdminUserListResponse(items, page, size, users.getTotalElements());
+        return new AdminUserListResponse(items, page, size, users.getTotalElements(), new StatusCounts(
+                userRepository.countByStatus(UserStatus.ACTIVE), userRepository.countByStatus(UserStatus.SUSPENDED)));
+    }
+
+    private Page<User> findUsers(UserStatus status, String email, PageRequest pageable) {
+        if (status == null && email == null) {
+            return userRepository.findAll(pageable);
+        }
+        if (status == null) {
+            return userRepository.findAllByEmailContainingIgnoreCase(email, pageable);
+        }
+        if (email == null) {
+            return userRepository.findAllByStatus(status, pageable);
+        }
+        return userRepository.findAllByStatusAndEmailContainingIgnoreCase(status, email, pageable);
     }
 
     @Transactional
@@ -99,7 +116,8 @@ public class AdminUserService {
     }
 
     private AdminUserResponse toUserResponse(User user) {
-        return new AdminUserResponse(user.getId(), user.getStatus(), toOffsetDateTime(user.getCreatedAt()));
+        return new AdminUserResponse(user.getId(), user.getEmail(), user.getStatus(),
+                toOffsetDateTime(user.getCreatedAt()));
     }
 
     private OffsetDateTime toOffsetDateTime(Instant instant) {

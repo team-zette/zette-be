@@ -15,7 +15,7 @@ import org.springframework.http.ResponseEntity;
 public interface MemberControllerDocs {
 
     @Operation(operationId = "getMe", summary = "내 정보 조회",
-            description = "세션 쿠키로 로그인한 사용자의 정보와 세션 만료 시각을 반환합니다. 조회해도 만료 시각은 연장되지 않습니다.")
+            description = "세션 쿠키로 로그인한 사용자의 정보·권한과 세션 만료 시각을 반환합니다. 조회해도 만료 시각은 연장되지 않습니다.")
     @ApiResponse(responseCode = "200", description = "내 정보와 세션 만료 시각",
             content = @Content(mediaType = "application/json", schema = @Schema(implementation = MeResponse.class)))
     @ApiResponse(responseCode = "401", description = "UNAUTHENTICATED (미로그인 또는 세션 만료)",

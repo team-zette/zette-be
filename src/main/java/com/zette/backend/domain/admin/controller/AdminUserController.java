@@ -32,8 +32,9 @@ public class AdminUserController implements AdminUserControllerDocs {
             @LoginUser Long adminUserId,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size,
-            @RequestParam(required = false) UserStatus status) {
-        return adminUserService.getUsers(adminUserId, page, size, status);
+            @RequestParam(required = false) UserStatus status,
+            @RequestParam(required = false) String email) {
+        return adminUserService.getUsers(adminUserId, page, size, status, email);
     }
 
     @Override

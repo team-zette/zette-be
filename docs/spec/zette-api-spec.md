@@ -98,7 +98,7 @@
 
 ### GET /api/me — 내 정보와 세션 확인
 - 프론트가 로그인 여부를 확인할 때 사용. 오류 `401`.
-- `userId`는 JSON 숫자이며, `email`·`name`은 제공되지 않은 경우 `null`입니다.
+- `userId`는 JSON 숫자이며, `email`·`name`은 제공되지 않은 경우 `null`입니다. `role`은 `USER` 또는 `ADMIN`입니다.
 - `sessionExpiresAt`은 로그인 완료 시 저장한 절대 만료 시각을 한국 시간(`+09:00`), 초 단위 문자열로 반환합니다(소수점 초 버림). 세션에 저장한 만료 시각은 변경하지 않으며 조회해도 연장하지 않습니다.
 
 ```json
@@ -106,6 +106,7 @@
   "userId": 1,
   "email": "user@example.com",
   "name": "홍길동",
+  "role": "USER",
   "sessionExpiresAt": "2026-11-02T18:00:00+09:00"
 }
 ```
@@ -1116,19 +1117,22 @@ Google(P1)과 톡캘린더(Kakao, P3)는 **경로의 제공자 이름만 다르�
 | Query | `page` | 선택 | integer | 기본 0, 0 이상 |
 | Query | `size` | 선택 | integer | 기본 20, 1~100 |
 | Query | `status` | 선택 | string | `ACTIVE` 또는 `SUSPENDED` |
+| Query | `email` | 선택 | string | 이메일 부분 검색(대소문자 구분 없음) |
 
 ```json
 {
   "items": [
-    { "userId": 1, "status": "ACTIVE", "createdAt": "2026-11-03T10:00:00+09:00" }
+    { "userId": 1, "email": "user@example.com", "status": "ACTIVE", "createdAt": "2026-11-03T10:00:00+09:00" }
   ],
   "page": 0,
   "size": 20,
-  "totalElements": 1
+  "totalElements": 1,
+  "statusCounts": { "active": 1, "suspended": 0 }
 }
 ```
 
-- 계정 ID·상태·가입 시각만 반환 (이메일·이름도 없음).
+- 계정 ID·이메일·상태·가입 시각을 반환한다. 비밀번호 등 인증 정보와 이름은 반환하지 않는다.
+- `statusCounts`는 검색·상태 필터와 무관한 전체 회원 수다.
 - ERD 인덱스 `users (status, created_at)`가 이 조회용.
 
 ### PATCH /api/admin/users/{userId} — 회원 상태 변경

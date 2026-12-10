@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import tools.jackson.databind.JsonNode;
@@ -37,7 +38,8 @@ public class ScheduleController implements ScheduleControllerDocs {
     @Override
     public ResponseEntity<CreateSchedulesResponse> createSchedules(
             @LoginUser Long userId,
-            @Valid @RequestBody CreateSchedulesRequest request) {
+            @Valid @RequestBody CreateSchedulesRequest request,
+            @RequestHeader(value = "X-XSRF-TOKEN", required = false) String csrfToken) {
         CreateSchedulesResponse response = scheduleService.createSchedules(userId, request.jobId());
         return ResponseEntity.status(response.created() ? 201 : 200)
                 .body(response);
@@ -57,13 +59,17 @@ public class ScheduleController implements ScheduleControllerDocs {
     public ScheduleResponse updateSchedule(
             @LoginUser Long userId,
             @PathVariable long scheduleId,
-            @RequestBody(required = false) JsonNode requestBody) {
+            @RequestBody(required = false) JsonNode requestBody,
+            @RequestHeader(value = "X-XSRF-TOKEN", required = false) String csrfToken) {
         return scheduleService.updateSchedule(userId, scheduleId, UpdateScheduleRequest.from(requestBody));
     }
 
     @DeleteMapping("/{scheduleId}")
     @Override
-    public ResponseEntity<Void> deleteSchedule(@LoginUser Long userId, @PathVariable long scheduleId) {
+    public ResponseEntity<Void> deleteSchedule(
+            @LoginUser Long userId,
+            @PathVariable long scheduleId,
+            @RequestHeader(value = "X-XSRF-TOKEN", required = false) String csrfToken) {
         scheduleService.deleteSchedule(userId, scheduleId);
         return ResponseEntity.noContent().build();
     }

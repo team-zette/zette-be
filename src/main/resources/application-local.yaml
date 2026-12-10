@@ -31,6 +31,9 @@ springdoc:
     tags-sorter: alpha
 
 zette:
+  google-calendar:
+    redirect-uri: "${GOOGLE_CALENDAR_REDIRECT_URI:http://localhost:8080/api/integrations/google-calendar/callback}"
+    token-encryption-key: "${GOOGLE_CALENDAR_TOKEN_ENCRYPTION_KEY:}"
   ai:
     # 로컬은 목업이 기본. 실제 AI 서버를 쓰려면 .env에 ZETTE_AI_MODE=http
     mode: ${ZETTE_AI_MODE:mock}

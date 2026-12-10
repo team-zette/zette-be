@@ -249,6 +249,43 @@ class HttpAiAnalysisClientTest {
         assertThat(HttpAiAnalysisClient.quote("a\r\nb\\c\".pdf")).isEqualTo("ab\\\\c\\\".pdf");
     }
 
+    /**
+     * 파일을 다 보내기 전에 마감으로 끝나도 임시 파일이 열려 있지 않아야 한다. 열려 있으면 Windows에서는 분석 후
+     * 임시 파일을 지우지 못한다. Mac·Linux는 열린 파일도 지워지므로 lsof로 열린 파일이 없는지도 확인한다.
+     */
+    @Test
+    void fileIsNotLeftOpenWhenUploadIsCutOff() throws IOException, InterruptedException {
+        // 본문을 읽지 않는 서버. 파일이 소켓 버퍼보다 커서 전송이 도중에 멈춘다.
+        server.createContext("/api/v1/analyze", exchange -> {
+            callCount.incrementAndGet();
+            sleep(Duration.ofSeconds(10));
+            exchange.close();
+        });
+        Path largeFile = Files.write(tempDir.resolve("large-upload.bin"), new byte[16 * 1024 * 1024]);
+
+        assertThatThrownBy(() -> client().analyze(request("a.pdf", Duration.ofSeconds(1)), largeFile))
+                .isInstanceOfSatisfying(AiIntegrationException.class,
+                        exception -> assertThat(exception.errorCode()).isEqualTo(AiIntegrationErrorCode.CALL_TIMEOUT));
+
+        assertThat(openHandleCount(largeFile)).isZero();
+        Files.delete(largeFile);
+        assertThat(largeFile).doesNotExist();
+    }
+
+    /** 이 JVM이 파일을 열고 있는 수. lsof가 없으면(Windows 등) 0으로 보고 삭제 확인에 맡긴다. */
+    private static long openHandleCount(Path target) throws InterruptedException {
+        try {
+            Process process = new ProcessBuilder(
+                    "lsof", "-p", String.valueOf(ProcessHandle.current().pid())).redirectErrorStream(true).start();
+            String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+            process.waitFor();
+            String name = target.getFileName().toString();
+            return output.lines().filter(line -> line.endsWith(name)).count();
+        } catch (IOException exception) {
+            return 0;
+        }
+    }
+
     private void assertIntegrationError(AiIntegrationErrorCode expected) {
         assertThatThrownBy(() -> client().analyze(request("a.pdf", Duration.ofMinutes(3)), file))
                 .isInstanceOfSatisfying(AiIntegrationException.class,

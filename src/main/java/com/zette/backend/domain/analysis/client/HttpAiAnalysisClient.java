@@ -2,7 +2,7 @@ package com.zette.backend.domain.analysis.client;
 
 import com.zette.backend.domain.analysis.client.dto.AiAnalysisRequest;
 import com.zette.backend.domain.analysis.client.dto.AiAnalysisResponse;
-import java.io.FileNotFoundException;
+import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -12,6 +12,8 @@ import java.net.http.HttpResponse;
 import java.net.http.HttpResponse.BodyHandlers;
 import java.net.http.HttpTimeoutException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
@@ -75,14 +77,16 @@ public class HttpAiAnalysisClient implements AiAnalysisClient {
     @Override
     public AiAnalysisResponse analyze(AiAnalysisRequest request, Path file) {
         Instant deadline = request.deadlineAt().toInstant();
-        Duration remaining = remainingUntil(deadline);
+        remainingUntil(deadline);
 
+        // 파일을 먼저 읽고 남은 시간을 다시 계산한다. 읽는 동안 마감이 지나면 AI 호출을 시작하지 않는다.
         String boundary = "zette-" + UUID.randomUUID();
+        BodyPublisher body = multipartBody(boundary, request, file);
         HttpRequest httpRequest = HttpRequest.newBuilder(analyzeUri)
-                .timeout(remaining)
+                .timeout(remainingUntil(deadline))
                 .header("Content-Type", "multipart/form-data; boundary=" + boundary)
                 .header("Accept", "application/json")
-                .POST(multipartBody(boundary, request, file))
+                .POST(body)
                 .build();
 
         HttpResponse<byte[]> response = send(httpRequest, deadline);
@@ -167,14 +171,27 @@ public class HttpAiAnalysisClient implements AiAnalysisClient {
                 + "Content-Type: application/octet-stream" + CRLF
                 + CRLF;
         String closing = CRLF + "--" + boundary + "--" + CRLF;
+        return BodyPublishers.concat(
+                BodyPublishers.ofString(metadataPart, StandardCharsets.UTF_8),
+                BodyPublishers.ofString(fileHeader, StandardCharsets.UTF_8),
+                BodyPublishers.ofByteArray(readFile(request, file)),
+                BodyPublishers.ofString(closing, StandardCharsets.UTF_8));
+    }
+
+    /**
+     * 파일을 보내기 전에 모두 읽는다. {@code BodyPublishers.ofFile}은 전송하면서 파일을 열어 두는데, 다 보내기 전에
+     * 마감·중단으로 요청을 취소하면 JDK가 파일을 바로 닫지 않는다. 그러면 Windows에서는 분석 후 임시 파일을 지우지
+     * 못한다. 업로드는 최대 25MB이고 동시 실행 수가 작아 메모리에 읽어도 된다.
+     */
+    private static byte[] readFile(AiAnalysisRequest request, Path file) {
         try {
-            return BodyPublishers.concat(
-                    BodyPublishers.ofString(metadataPart, StandardCharsets.UTF_8),
-                    BodyPublishers.ofString(fileHeader, StandardCharsets.UTF_8),
-                    BodyPublishers.ofFile(file),
-                    BodyPublishers.ofString(closing, StandardCharsets.UTF_8));
-        } catch (FileNotFoundException exception) {
+            return Files.readAllBytes(file);
+        } catch (NoSuchFileException exception) {
             log.warn("AI에 보낼 임시 파일이 없습니다. jobId={}", request.analysisJobId());
+            throw new AiIntegrationException(AiIntegrationErrorCode.CALL_FAILED);
+        } catch (IOException exception) {
+            log.warn("AI에 보낼 임시 파일을 읽지 못했습니다. jobId={} error={}",
+                    request.analysisJobId(), exception.getClass().getSimpleName());
             throw new AiIntegrationException(AiIntegrationErrorCode.CALL_FAILED);
         }
     }

@@ -69,12 +69,13 @@ public class GoogleCalendarClient {
                 .toBodilessEntity();
     }
 
-    public void verifyEvent(String accessToken, String calendarId, String eventId) {
-        restClient.get()
+    public boolean verifyEvent(String accessToken, String calendarId, String eventId) {
+        Map<String, Object> response = restClient.get()
                 .uri(CALENDAR_API_URL + "/calendars/{calendarId}/events/{eventId}", calendarId, eventId)
                 .headers(headers -> headers.setBearerAuth(accessToken))
                 .retrieve()
-                .toBodilessEntity();
+                .body(MAP_TYPE);
+        return !"cancelled".equals(stringValue(response, "status"));
     }
 
     private TokenResponse tokenRequest(MultiValueMap<String, String> form) {

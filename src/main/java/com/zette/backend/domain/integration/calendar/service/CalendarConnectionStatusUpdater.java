@@ -23,4 +23,13 @@ public class CalendarConnectionStatusUpdater {
                 userId,
                 PROVIDER);
     }
+
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void saveRefreshedAccessToken(long connectionId, String encryptedAccessToken, java.sql.Timestamp expiresAt) {
+        jdbcTemplate.update(
+                "UPDATE external_calendar_connections SET access_token = ?, access_token_expires_at = ?, status = 'CONNECTED', updated_at = CURRENT_TIMESTAMP(6) WHERE id = ?",
+                encryptedAccessToken,
+                expiresAt,
+                connectionId);
+    }
 }

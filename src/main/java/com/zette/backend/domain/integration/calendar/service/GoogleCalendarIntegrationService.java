@@ -163,13 +163,20 @@ public class GoogleCalendarIntegrationService {
     public ExportOutcome export(long userId, long scheduleId, CalendarExportAction action) {
         Schedule schedule = findSchedule(userId, scheduleId);
         Connection connection = findConnectionOrThrow(userId);
+        if (connection.status().equals(CalendarConnectionStatus.DISCONNECTED.name())) {
+            throw new BusinessException(CalendarIntegrationErrorCode.REAUTH_REQUIRED);
+        }
         Connection usableConnection = refreshIfNeeded(connection);
         EventMapping mapping = findEventMapping(scheduleId);
         if (action == CalendarExportAction.CREATE && mapping != null) {
             try {
-                calendarClient.verifyEvent(
+                boolean eventExists = calendarClient.verifyEvent(
                         tokenCipher.decrypt(usableConnection.accessToken()), usableConnection.calendarId(), mapping.externalEventId());
-                return new ExportOutcome(false, toResponse(scheduleId, mapping.externalEventId(), mapping.syncedAt()));
+                if (eventExists) {
+                    return new ExportOutcome(false, toResponse(scheduleId, mapping.externalEventId(), mapping.syncedAt()));
+                }
+                deleteEventMapping(scheduleId);
+                mapping = null;
             } catch (RestClientResponseException exception) {
                 if (isMissingExternalEvent(exception)) {
                     deleteEventMapping(scheduleId);
@@ -242,9 +249,8 @@ public class GoogleCalendarIntegrationService {
         try {
             GoogleCalendarClient.TokenResponse token = calendarClient.refreshAccessToken(tokenCipher.decrypt(connection.refreshToken()));
             Instant expiresAt = Instant.now().plus(token.expiresIn());
-            jdbcTemplate.update(
-                    "UPDATE external_calendar_connections SET access_token = ?, access_token_expires_at = ?, status = 'CONNECTED', updated_at = CURRENT_TIMESTAMP(6) WHERE id = ?",
-                    tokenCipher.encrypt(token.accessToken()), Timestamp.from(expiresAt), connection.id());
+            connectionStatusUpdater.saveRefreshedAccessToken(
+                    connection.id(), tokenCipher.encrypt(token.accessToken()), Timestamp.from(expiresAt));
             return findConnection(connection.userId());
         } catch (RestClientResponseException exception) {
             connectionStatusUpdater.markReauthRequired(connection.userId());

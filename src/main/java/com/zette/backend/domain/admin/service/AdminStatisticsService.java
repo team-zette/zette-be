@@ -5,6 +5,7 @@ import com.zette.backend.domain.admin.dto.response.AdminStatisticsResponse.Analy
 import com.zette.backend.domain.admin.dto.response.AdminStatisticsResponse.DurationMs;
 import com.zette.backend.domain.admin.dto.response.AdminStatisticsResponse.FileTypeAnalysis;
 import com.zette.backend.domain.admin.dto.response.AdminStatisticsResponse.Usage;
+import com.zette.backend.domain.admin.exception.AdminErrorCode;
 import com.zette.backend.domain.admin.repository.UserDailyActivityRepository;
 import com.zette.backend.domain.analysis.entity.AnalysisFileType;
 import com.zette.backend.domain.analysis.entity.AnalysisJobStatus;
@@ -24,6 +25,7 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import org.springframework.stereotype.Service;
+import org.springframework.dao.DataAccessException;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -54,6 +56,15 @@ public class AdminStatisticsService {
         validateRange(from, to);
         Instant rangeStart = from.atStartOfDay(SERVICE_TIME_ZONE).toInstant();
         Instant rangeEnd = to.plusDays(1).atStartOfDay(SERVICE_TIME_ZONE).toInstant();
+        try {
+            return getStatisticsFromRepositories(from, to, rangeStart, rangeEnd);
+        } catch (DataAccessException exception) {
+            throw new BusinessException(AdminErrorCode.STATISTICS_UNAVAILABLE);
+        }
+    }
+
+    private AdminStatisticsResponse getStatisticsFromRepositories(
+            LocalDate from, LocalDate to, Instant rangeStart, Instant rangeEnd) {
         List<AnalysisStat> stats = analysisStatRepository
                 .findAllByCreatedAtGreaterThanEqualAndCreatedAtLessThan(rangeStart, rangeEnd);
         Map<AnalysisFileType, List<AnalysisStat>> byFileType = new EnumMap<>(AnalysisFileType.class);
@@ -73,13 +84,13 @@ public class AdminStatisticsService {
                 .map(type -> toFileTypeAnalysis(type, byFileType.getOrDefault(type, List.of()),
                         processingCountFor(type, rangeStart, rangeEnd)))
                 .toList();
-        boolean hasData = requestCount > 0
-                || activityRepository.countDistinctUserIdByActivityDateBetween(from, to) > 0;
+        long activeUserCount = activityRepository.countDistinctUserIdByActivityDateBetween(from, to);
+        boolean hasData = requestCount > 0 || activeUserCount > 0;
         return new AdminStatisticsResponse(
                 from,
                 to,
                 TIMEZONE,
-                new Usage(activityRepository.countDistinctUserIdByActivityDateBetween(from, to)),
+                new Usage(activeUserCount),
                 new Analysis(
                         requestCount,
                         succeededCount,

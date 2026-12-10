@@ -34,4 +34,17 @@ class UserTest {
         assertThat(user.getCreatedAt()).isEqualTo(createdAt);
         assertThat(user.getUpdatedAt()).isEqualTo(updatedAt);
     }
+
+    @Test
+    void changesStatusAndUpdatedAt() {
+        Instant createdAt = Instant.parse("2026-12-09T01:00:00Z");
+        Instant updatedAt = Instant.parse("2026-12-09T02:00:00Z");
+        User user = User.create("user@example.com", "홍길동", createdAt);
+
+        user.changeStatus(UserStatus.SUSPENDED, updatedAt);
+
+        assertThat(user.getStatus()).isEqualTo(UserStatus.SUSPENDED);
+        assertThat(user.getUpdatedAt()).isEqualTo(updatedAt);
+        assertThat(user.isActive()).isFalse();
+    }
 }

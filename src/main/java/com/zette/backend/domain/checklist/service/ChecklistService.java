@@ -75,7 +75,7 @@ public class ChecklistService {
 
         List<NamedSource> sources = new ArrayList<>();
         for (SourceItem item : sourceRepository.findConfirmedItems(jobId)) {
-            String name = nameOf(item);
+            String name = ChecklistItemName.of(item.confirmedText(), item.sourceValue());
             if (name != null) {
                 sources.add(new NamedSource(item.id(), name));
             }
@@ -200,25 +200,6 @@ public class ChecklistService {
                         .toList(),
                 deadlineFinder.findNearestByJob(checklist.getUserId(), Instant.now()).get(checklist.getJobId()),
                 analysisItemRepository.findLatestConfirmedAt(checklist.getJobId()));
-    }
-
-    /** 확정값의 text, 없으면 AI 원문. 둘 다 비어 있으면 만들지 않는다. 255자를 넘으면 자른다. */
-    private static String nameOf(SourceItem item) {
-        String name = firstNonBlank(item.confirmedText(), item.sourceValue());
-        if (name == null) {
-            return null;
-        }
-        if (name.codePointCount(0, name.length()) <= MAX_NAME_LENGTH) {
-            return name;
-        }
-        return name.substring(0, name.offsetByCodePoints(0, MAX_NAME_LENGTH));
-    }
-
-    private static String firstNonBlank(String first, String second) {
-        if (first != null && !first.isBlank()) {
-            return first.strip();
-        }
-        return second != null && !second.isBlank() ? second.strip() : null;
     }
 
     private record NamedSource(long itemId, String name) {

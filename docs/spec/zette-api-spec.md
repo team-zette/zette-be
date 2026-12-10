@@ -358,8 +358,8 @@
 | GET | `/api/analysis-jobs/{jobId}/result` | 분석 결과와 근거 조회 | 초안 |
 | PATCH | `/api/analysis-items/{itemId}` | 항목 수정·제외 | 초안 |
 | POST | `/api/analysis-jobs/{jobId}/confirm` | 항목 확정 | 초안 |
-| GET | `/api/analysis-jobs/{jobId}/pending-changes` | 반영 대기 변경 조회 | 협의 필요 |
-| POST | `/api/analysis-jobs/{jobId}/pending-changes/resolve` | 변경 반영·무시 | 협의 필요 |
+| GET | `/api/analysis-jobs/{jobId}/pending-changes` | 반영 대기 변경 조회 | 협의 필요 → 2026-12-10 구현 |
+| POST | `/api/analysis-jobs/{jobId}/pending-changes/resolve` | 변경 반영·무시 | 협의 필요 → 2026-12-10 구현 |
 
 모두 로그인 필요, 분석 작업의 소유자만 접근.
 
@@ -582,15 +582,66 @@
 - 하나라도 오류면 아무것도 확정하지 않음. 같은 ID는 한 번만 처리하고, `confirmedItemIds`는 요청 순서.
 - 이미 확정한 항목은 그대로 두고(`confirmedAt` 유지) `confirmedItemIds`에 포함.
 - `INSUFFICIENT_EVIDENCE` 항목은 값 입력 없이 확정 가능 (명세의 409 대상이 아님).
-- [2026-12-08 프론트 협의] 제외한 항목도 확정 가능 = "제외로 확정". `confirmationStatus`는 `CONFIRMED`, `confirmed_value`는 null이며 체크리스트·일정 생성에서 빠짐. 이미 만든 체크리스트·일정에서 빼는 것은 반영 대기 변경(`DELETE`)으로 사용자 확인 후 처리 (후속 작업).
-- 반영 대기 변경은 아직 만들지 않아 `pendingChangeCount`는 항상 0. 확정해도 기존 체크리스트·일정은 바뀌지 않음.
+- [2026-12-08 프론트 협의] 제외한 항목도 확정 가능 = "제외로 확정". `confirmationStatus`는 `CONFIRMED`, `confirmed_value`는 null이며 체크리스트·일정 생성에서 빠짐. 이미 만든 체크리스트·일정에서 빼는 것은 반영 대기 변경(`DELETE`)으로 사용자 확인 후 처리.
+- ~~반영 대기 변경은 아직 만들지 않아 `pendingChangeCount`는 항상 0.~~ → [2026-12-10 구현] 다시 확정한(`NEEDS_RECONFIRM` → `CONFIRMED`) 항목으로 만든 체크리스트 항목·일정이 있으면 반영 대기 변경을 만듦 (규칙은 아래 반영 대기 변경 절). `pendingChangeCount` = 확정 후 이 문서의 **처리 전 변경 전체** 수 (이번 요청 것만이 아님). 0보다 크면 프론트는 모달로 목록을 보여 주고 반영·무시를 받음. 확정해도 기존 체크리스트·일정은 바로 바뀌지 않음.
 - 같은 항목의 수정과 확정이 겹치면 항목 행 잠금으로 순서대로 처리.
 
 - [v2 보충] 제외한 항목은 재확정 시 확정 결과에서 빠짐.
 - [v2 보충] 기존 체크리스트·일정에 영향이 있으면 바로 덮어쓰지 않고 **반영 대기 변경**(`pending_changes`)을 만듦. 그 개수가 `pendingChangeCount`.
 - ERD: 확정 시 `confirmed_value`에 현재 값(`edited_value` 우선, 없으면 `normalized_value`)을 복사. 제외 항목 재확정은 `confirmed_value`를 비우는 안으로 **확정** (2026-12-08 프론트 협의, A안).
 
+### 반영 대기 변경 규칙 [2026-12-10 구현]
+
+프론트 협의(2026-12-08)와 백엔드 팀원 협의(2026-12-10)로 정한 규칙.
+
+| 재확정 결과 | 체크리스트 항목 | 일정 |
+|---|---|---|
+| 제외로 확정 | `DELETE` | `DELETE` |
+| 이름(확정값 `text`)이 바뀜 | `UPDATE` (이름) | `UPDATE` (이름) |
+| 날짜가 바뀜 | - | `UPDATE` (종류·날짜) |
+| 새 값에 확정 날짜가 없음 ("추후 공지" 등) | - | `DELETE` |
+| 결과가 지금 대상 값과 같음 | 만들지 않음 | 만들지 않음 |
+
+- 대상은 그 항목으로 만든(`source_item_id`) 삭제되지 않은 체크리스트 항목·일정만. 처음 확정한 항목(아직 대상이 없음)은 변경을 만들지 않음 (`CREATE`는 후속 작업).
+- **바뀐 부분만** 변경: 이전 확정값과 새 확정값을 비교해 이름·날짜 중 실제로 바뀐 것만 `after`에 넣고, 나머지는 지금 대상 값을 그대로 둠 → 사용자가 직접 고친 일정 날짜·이름이 보존됨.
+- 이름·날짜 계산은 체크리스트·일정 생성과 같은 규칙 (체크리스트: 확정 `text` → `sourceValue`, 255자. 일정: `ScheduleService` 생성 규칙).
+- 대상마다 처리 전 변경은 **최신 1개**. 다시 확정하면 앞선 변경을 지우고 새로 만들며, 앞선 변경에서 바뀐 부분은 이어받음. 결과가 지금 대상 값과 같아지면 앞선 변경만 지우고 끝.
+- 사용자가 대상(체크리스트 항목·일정)을 직접 삭제하면 그 변경은 조회·개수에서 빠짐.
+
 ### GET /api/analysis-jobs/{jobId}/pending-changes — 반영 대기 변경 조회 (협의 필요)
+
+[2026-12-10 구현] 아래 초안과 다른 점
+- `sourceItemId`(변경을 일으킨 분석 항목 ID) 추가 → 모달에서 어떤 항목 때문인지 표시용.
+- `changeType`은 지금 `UPDATE`, `DELETE`만 나옴.
+- `before`는 변경을 만든 시점의 대상 값, `after`는 반영할 값 (`DELETE`면 null). 체크리스트 항목은 `{ "name" }`, 일정은 `{ "type", "name", "startDate", "endDate", "deadline" }` 전체 (날짜는 일정 조회 응답과 같은 모양: 종일이면 `YYYY-MM-DD`, 아니면 `+09:00` 시각).
+- 처리 전(`PENDING`) 변경만 변경 ID 오름차순. 없으면 `{"items": []}`.
+
+```json
+{
+  "items": [
+    {
+      "changeId": 41,
+      "sourceItemId": 12,
+      "targetType": "SCHEDULE",
+      "targetId": 31,
+      "changeType": "UPDATE",
+      "before": { "type": "DEADLINE", "name": "서류 제출 마감", "startDate": null, "endDate": null, "deadline": "2026-11-10" },
+      "after": { "type": "DEADLINE", "name": "서류 제출 마감", "startDate": null, "endDate": null, "deadline": "2026-11-12T18:00+09:00" }
+    },
+    {
+      "changeId": 42,
+      "sourceItemId": 15,
+      "targetType": "CHECKLIST_ITEM",
+      "targetId": 7,
+      "changeType": "DELETE",
+      "before": { "name": "주민등록등본" },
+      "after": null
+    }
+  ]
+}
+```
+
+초안:
 응답 `200` / 오류 `401`, `404`
 
 ```json
@@ -630,6 +681,16 @@
 - 응답 `200`: 처리 후 **남은** 변경 목록 (조회 API와 같은 구조, 모두 처리되면 `{"items": []}`).
 - 오류: `400`, `401`, `404`.
 - 수정 내용 반영 방식 자체가 백엔드 **[협의]** 항목.
+
+[2026-12-10 구현]
+- 반영: 체크리스트 `UPDATE`는 이름만 덮어쓰고 **완료 체크는 유지**, `DELETE`는 삭제 시각 기록. 일정 `UPDATE`는 `after` 값으로 덮어씀 (사용자가 고친 일정도, 2026-12-09 결정), `DELETE`는 삭제 시각 기록.
+- 무시: 대상은 그대로, 변경 상태만 `DISCARDED`. 분석 항목은 확정 상태 그대로 (항목 확정값과 체크리스트·일정이 달라질 수 있음 = 사용자 선택).
+- 처리한 변경은 지우지 않고 `status`(`APPLIED`/`DISCARDED`)와 `resolved_at` 기록.
+- 이미 처리한 변경 ID는 **건너뜀** (오류 아님, 버튼을 두 번 눌러도 안전).
+- 대상이 그사이 삭제됐으면 반영하지 않고 `DISCARDED`로 처리.
+- 체크리스트·일정 반영은 한 트랜잭션. 하나라도 실패하면 전부 취소.
+- `400 INVALID_REQUEST`: 배열 누락, 두 배열 모두 비어 있음, 두 배열에 같은 ID, 이 문서의 변경이 아닌 ID, 0 이하 ID. 배열 안 중복 ID는 한 번만 처리.
+- `404 NOT_FOUND`: 작업이 없거나 다른 사용자의 작업.
 
 ---
 
@@ -1154,7 +1215,7 @@ Google(P1)과 톡캘린더(Kakao, P3)는 **경로의 제공자 이름만 다르�
 | 2 | `PATCH /api/schedules/{id}`가 `startDate`·`endDate`를 받을지 (`INVALID_DATE_RANGE`와 모순) | 일정 수정 | 노션 모순 |
 | 3 | 일정 `name` 결정 규칙 | 일정 생성 | 명시 없음 |
 | 4 | 제외 항목 재확정 규칙 (API는 `409 ITEM_EXCLUDED`, ERD는 `confirmed_value` 비우기 안) | 항목 확정 | ERD 협의 |
-| 5 | 반영 대기 변경 방식 전체 | pending-changes 2개 | v2 협의 |
+| 5 | ✅ **구현 (2026-12-10):** 반영 대기 변경 방식 → 4장 "반영 대기 변경 규칙". `CREATE`(처음 확정한 항목 추가)는 후속 | pending-changes 2개 | v2 협의 |
 | 6 | 법적 보존(`409 RETENTION_REQUIRED`)의 대상과 설정 방법 → **분석 삭제는 만들지 않기로 결정 (2026-12-09, 보관 데이터 없음)**. 계정 삭제(`DELETE /api/me`)는 담당자 확인 | 계정·분석 삭제 | ERD 협의 |
 | 7 | 분석 결과 자동 삭제 기간 | 분석 목록·결과 | ERD·v2 협의 |
 | 8 | 이미지는 AI 파서가 PNG/JPG/JPEG 지원. **HWPX는 현재 AI가 못 읽지만 지원 안 하기로 정한 기록은 없음** → 지원 여부 AI 팀원과 협의 필요 (그 전까지는 `415`) | 업로드, 통계 | AI 협의 |

@@ -43,6 +43,20 @@ public interface ChecklistItemRepository extends JpaRepository<ChecklistItem, Lo
             """)
     Optional<ChecklistItem> findActiveByIdAndOwnerIdForUpdate(Long itemId, Long userId);
 
+    /** 분석 항목으로 만든 삭제되지 않은 항목. 반영 대기 변경을 만들 때 대상 행을 잠근다. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select c from ChecklistItem c where c.sourceItemId = :sourceItemId and c.deletedAt is null")
+    Optional<ChecklistItem> findActiveBySourceItemIdForUpdate(Long sourceItemId);
+
+    /** 반영할 때 대상 행을 잠근다. 소유자 확인은 호출하는 쪽에서 끝낸 상태다. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select c from ChecklistItem c where c.id = :itemId and c.deletedAt is null")
+    Optional<ChecklistItem> findActiveByIdForUpdate(Long itemId);
+
+    /** 주어진 ID 중 삭제되지 않은 항목 ID. */
+    @Query("select c.id from ChecklistItem c where c.id in :itemIds and c.deletedAt is null")
+    List<Long> findActiveIds(Collection<Long> itemIds);
+
     /** 체크리스트별 항목 수. 항목이 모두 삭제된 체크리스트는 결과에 없다. */
     @Query("""
             select new com.zette.backend.domain.checklist.repository.ChecklistItemCounts(

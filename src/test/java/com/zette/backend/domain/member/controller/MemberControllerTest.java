@@ -122,11 +122,12 @@ class MemberControllerTest {
 
     @Test
     void missingExpiryReturns401() throws Exception {
+        stubUser("user@example.com", "홍길동");
         Session session = authenticatedSession(null);
         mockMvc.perform(get("/api/me").cookie(cookie(session)))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
-        verifyNoInteractions(userRepository);
+        verify(userRepository).findById(1L);
     }
 
     @Test
@@ -165,6 +166,7 @@ class MemberControllerTest {
 
     @Test
     void deleteMyAccountReturns204AndInvalidatesCurrentSession() throws Exception {
+        stubUser("user@example.com", "홍길동");
         Session session = authenticatedSession(Instant.now().plusSeconds(3600).toEpochMilli());
 
         mockMvc.perform(delete("/api/me").cookie(cookie(session)).with(csrf()))

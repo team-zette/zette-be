@@ -1,6 +1,7 @@
 package com.zette.backend.domain.analysis.repository;
 
 import com.zette.backend.domain.analysis.entity.AnalysisJob;
+import com.zette.backend.domain.analysis.entity.AnalysisFileType;
 import com.zette.backend.domain.analysis.entity.AnalysisJobStatus;
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
@@ -36,4 +37,10 @@ public interface AnalysisJobRepository extends JpaRepository<AnalysisJob, Long> 
 
     @Query("select j.id from AnalysisJob j where j.status = :status and j.deadlineAt <= :now")
     List<Long> findIdsByStatusAndDeadlineReached(AnalysisJobStatus status, Instant now);
+
+    long countByCreatedAtGreaterThanEqualAndCreatedAtLessThanAndStatus(
+            Instant from, Instant to, AnalysisJobStatus status);
+
+    long countByCreatedAtGreaterThanEqualAndCreatedAtLessThanAndStatusAndFileType(
+            Instant from, Instant to, AnalysisJobStatus status, AnalysisFileType fileType);
 }

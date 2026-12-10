@@ -50,4 +50,20 @@ public class AnalysisStat {
         stat.completedAt = finishedJob.getCompletedAt();
         return stat;
     }
+
+    public AnalysisFileType getFileType() {
+        return fileType;
+    }
+
+    public AnalysisJobStatus getStatus() {
+        return status;
+    }
+
+    public Instant getCreatedAt() {
+        return createdAt;
+    }
+
+    public Instant getCompletedAt() {
+        return completedAt;
+    }
 }

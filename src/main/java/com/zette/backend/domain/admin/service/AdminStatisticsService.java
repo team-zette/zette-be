@@ -3,11 +3,15 @@ package com.zette.backend.domain.admin.service;
 import com.zette.backend.domain.admin.dto.response.AdminStatisticsResponse;
 import com.zette.backend.domain.admin.dto.response.AdminStatisticsResponse.Analysis;
 import com.zette.backend.domain.admin.dto.response.AdminStatisticsResponse.DurationMs;
+import com.zette.backend.domain.admin.dto.response.AdminStatisticsResponse.DailyAnalysis;
+import com.zette.backend.domain.admin.dto.response.AdminStatisticsResponse.FailureAnalysis;
 import com.zette.backend.domain.admin.dto.response.AdminStatisticsResponse.FileTypeAnalysis;
 import com.zette.backend.domain.admin.dto.response.AdminStatisticsResponse.Usage;
 import com.zette.backend.domain.admin.exception.AdminErrorCode;
 import com.zette.backend.domain.admin.repository.UserDailyActivityRepository;
 import com.zette.backend.domain.analysis.entity.AnalysisFileType;
+import com.zette.backend.domain.analysis.entity.AnalysisFailureCode;
+import com.zette.backend.domain.analysis.entity.AnalysisJob;
 import com.zette.backend.domain.analysis.entity.AnalysisJobStatus;
 import com.zette.backend.domain.analysis.entity.AnalysisStat;
 import com.zette.backend.domain.analysis.repository.AnalysisJobRepository;
@@ -67,6 +71,9 @@ public class AdminStatisticsService {
             LocalDate from, LocalDate to, Instant rangeStart, Instant rangeEnd) {
         List<AnalysisStat> stats = analysisStatRepository
                 .findAllByCreatedAtGreaterThanEqualAndCreatedAtLessThan(rangeStart, rangeEnd);
+        List<AnalysisJob> processingJobs = analysisJobRepository
+                .findAllByCreatedAtGreaterThanEqualAndCreatedAtLessThanAndStatus(
+                        rangeStart, rangeEnd, AnalysisJobStatus.PROCESSING);
         Map<AnalysisFileType, List<AnalysisStat>> byFileType = new EnumMap<>(AnalysisFileType.class);
         for (AnalysisStat stat : stats) {
             byFileType.computeIfAbsent(stat.getFileType(), ignored -> new ArrayList<>()).add(stat);
@@ -100,7 +107,9 @@ public class AdminStatisticsService {
                         successRate,
                         denominator,
                         duration(stats),
-                        fileTypeAnalysis),
+                        fileTypeAnalysis,
+                        daily(from, to, stats, processingJobs),
+                        failureByCode(stats)),
                 hasData);
     }
 
@@ -114,11 +123,41 @@ public class AdminStatisticsService {
         long succeeded = count(stats, AnalysisJobStatus.SUCCEEDED);
         long failed = count(stats, AnalysisJobStatus.FAILED);
         long timedOut = count(stats, AnalysisJobStatus.TIMED_OUT);
-        return new FileTypeAnalysis(type, stats.size() + processingCount, succeeded, failed, timedOut, processingCount);
+        return new FileTypeAnalysis(type, stats.size() + processingCount, succeeded, failed, timedOut, processingCount,
+                duration(stats));
+    }
+
+    private List<DailyAnalysis> daily(
+            LocalDate from, LocalDate to, List<AnalysisStat> stats, List<AnalysisJob> processingJobs) {
+        Map<LocalDate, Long> counts = new java.util.HashMap<>();
+        stats.forEach(stat -> counts.merge(toServiceDate(stat.getCreatedAt()), 1L, Long::sum));
+        processingJobs.forEach(job -> counts.merge(toServiceDate(job.getCreatedAt()), 1L, Long::sum));
+        List<DailyAnalysis> result = new ArrayList<>();
+        for (LocalDate date = from; !date.isAfter(to); date = date.plusDays(1)) {
+            result.add(new DailyAnalysis(date, counts.getOrDefault(date, 0L)));
+        }
+        return result;
+    }
+
+    private List<FailureAnalysis> failureByCode(List<AnalysisStat> stats) {
+        Map<AnalysisFailureCode, Long> counts = new EnumMap<>(AnalysisFailureCode.class);
+        stats.stream()
+                .map(AnalysisStat::getFailureCode)
+                .filter(java.util.Objects::nonNull)
+                .forEach(code -> counts.merge(code, 1L, Long::sum));
+        return counts.entrySet().stream()
+                .sorted(Map.Entry.comparingByKey())
+                .map(entry -> new FailureAnalysis(entry.getKey(), entry.getValue()))
+                .toList();
+    }
+
+    private LocalDate toServiceDate(Instant instant) {
+        return instant.atZone(SERVICE_TIME_ZONE).toLocalDate();
     }
 
     private DurationMs duration(List<AnalysisStat> stats) {
         List<Long> durations = stats.stream()
+                .filter(stat -> stat.getStatus() == AnalysisJobStatus.SUCCEEDED)
                 .map(stat -> Duration.between(stat.getCreatedAt(), stat.getCompletedAt()).toMillis())
                 .sorted(Comparator.naturalOrder())
                 .toList();

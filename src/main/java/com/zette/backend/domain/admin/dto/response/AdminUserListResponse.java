@@ -6,5 +6,9 @@ public record AdminUserListResponse(
         List<AdminUserResponse> items,
         int page,
         int size,
-        long totalElements) {
+        long totalElements,
+        StatusCounts statusCounts) {
+
+    public record StatusCounts(long active, long suspended) {
+    }
 }

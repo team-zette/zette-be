@@ -11,5 +11,12 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     Page<User> findAllByStatus(UserStatus status, Pageable pageable);
 
+    Page<User> findAllByEmailContainingIgnoreCase(String email, Pageable pageable);
+
+    Page<User> findAllByStatusAndEmailContainingIgnoreCase(
+            UserStatus status, String email, Pageable pageable);
+
+    long countByStatus(UserStatus status);
+
     long countByRoleAndStatus(UserRole role, UserStatus status);
 }

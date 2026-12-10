@@ -1,6 +1,7 @@
 package com.zette.backend.domain.admin.dto.response;
 
 import com.zette.backend.domain.analysis.entity.AnalysisFileType;
+import com.zette.backend.domain.analysis.entity.AnalysisFailureCode;
 import java.time.LocalDate;
 import java.util.List;
 
@@ -24,10 +25,18 @@ public record AdminStatisticsResponse(
             Double successRate,
             long successRateDenominator,
             DurationMs durationMs,
-            List<FileTypeAnalysis> byFileType) {
+            List<FileTypeAnalysis> byFileType,
+            List<DailyAnalysis> daily,
+            List<FailureAnalysis> failureByCode) {
     }
 
     public record DurationMs(Long p50, Long p95) {
+    }
+
+    public record DailyAnalysis(LocalDate date, long requestCount) {
+    }
+
+    public record FailureAnalysis(AnalysisFailureCode failureCode, long count) {
     }
 
     public record FileTypeAnalysis(
@@ -36,6 +45,7 @@ public record AdminStatisticsResponse(
             long succeededCount,
             long failedCount,
             long timedOutCount,
-            long processingCount) {
+            long processingCount,
+            DurationMs durationMs) {
     }
 }

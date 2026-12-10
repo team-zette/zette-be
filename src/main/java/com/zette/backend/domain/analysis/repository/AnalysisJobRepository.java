@@ -43,4 +43,7 @@ public interface AnalysisJobRepository extends JpaRepository<AnalysisJob, Long> 
 
     long countByCreatedAtGreaterThanEqualAndCreatedAtLessThanAndStatusAndFileType(
             Instant from, Instant to, AnalysisJobStatus status, AnalysisFileType fileType);
+
+    List<AnalysisJob> findAllByCreatedAtGreaterThanEqualAndCreatedAtLessThanAndStatus(
+            Instant from, Instant to, AnalysisJobStatus status);
 }

@@ -31,6 +31,11 @@ public class AnalysisStat {
     @Column(name = "status", nullable = false, length = 20)
     private AnalysisJobStatus status;
 
+    @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.VARCHAR)
+    @Column(name = "failure_code", length = 100)
+    private AnalysisFailureCode failureCode;
+
     @JdbcTypeCode(SqlTypes.TIMESTAMP)
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
@@ -46,6 +51,7 @@ public class AnalysisStat {
         AnalysisStat stat = new AnalysisStat();
         stat.fileType = finishedJob.getFileType();
         stat.status = finishedJob.getStatus();
+        stat.failureCode = finishedJob.getFailureCode();
         stat.createdAt = finishedJob.getCreatedAt();
         stat.completedAt = finishedJob.getCompletedAt();
         return stat;
@@ -57,6 +63,10 @@ public class AnalysisStat {
 
     public AnalysisJobStatus getStatus() {
         return status;
+    }
+
+    public AnalysisFailureCode getFailureCode() {
+        return failureCode;
     }
 
     public Instant getCreatedAt() {

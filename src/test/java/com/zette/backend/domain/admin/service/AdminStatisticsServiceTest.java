@@ -10,6 +10,7 @@ import com.zette.backend.domain.admin.dto.response.AdminStatisticsResponse;
 import com.zette.backend.domain.admin.repository.UserDailyActivityRepository;
 import com.zette.backend.domain.admin.exception.AdminErrorCode;
 import com.zette.backend.domain.analysis.entity.AnalysisFileType;
+import com.zette.backend.domain.analysis.entity.AnalysisFailureCode;
 import com.zette.backend.domain.analysis.entity.AnalysisJobStatus;
 import com.zette.backend.domain.analysis.entity.AnalysisStat;
 import com.zette.backend.domain.analysis.repository.AnalysisJobRepository;
@@ -51,10 +52,13 @@ class AdminStatisticsServiceTest {
                 "2026-10-31T15:00:00Z", "2026-10-31T15:00:20Z");
         AnalysisStat failed = stat(AnalysisFileType.PDF, AnalysisJobStatus.FAILED,
                 "2026-11-02T00:00:00Z", "2026-11-02T00:01:30Z");
+        when(failed.getFailureCode()).thenReturn(AnalysisFailureCode.OCR_FAILED);
         when(analysisStatRepository.findAllByCreatedAtGreaterThanEqualAndCreatedAtLessThan(any(), any()))
                 .thenReturn(List.of(success, failed));
         when(analysisJobRepository.countByCreatedAtGreaterThanEqualAndCreatedAtLessThanAndStatus(
                 any(), any(), eq(AnalysisJobStatus.PROCESSING))).thenReturn(1L);
+        when(analysisJobRepository.findAllByCreatedAtGreaterThanEqualAndCreatedAtLessThanAndStatus(
+                any(), any(), eq(AnalysisJobStatus.PROCESSING))).thenReturn(List.of());
         when(analysisJobRepository.countByCreatedAtGreaterThanEqualAndCreatedAtLessThanAndStatusAndFileType(
                 any(), any(), eq(AnalysisJobStatus.PROCESSING), any())).thenReturn(0L);
         when(activityRepository.countActiveUsers(from, to)).thenReturn(2L);
@@ -69,7 +73,15 @@ class AdminStatisticsServiceTest {
         assertThat(result.analysis().processingCount()).isEqualTo(1);
         assertThat(result.analysis().successRate()).isEqualTo(0.5);
         assertThat(result.analysis().durationMs().p50()).isEqualTo(20_000L);
-        assertThat(result.analysis().durationMs().p95()).isEqualTo(90_000L);
+        assertThat(result.analysis().durationMs().p95()).isEqualTo(20_000L);
+        assertThat(result.analysis().byFileType().get(0).durationMs().p50()).isEqualTo(20_000L);
+        assertThat(result.analysis().byFileType().get(0).durationMs().p95()).isEqualTo(20_000L);
+        assertThat(result.analysis().daily())
+                .extracting(AdminStatisticsResponse.DailyAnalysis::requestCount)
+                .containsExactly(1L, 1L, 0L);
+        assertThat(result.analysis().failureByCode())
+                .containsExactly(new AdminStatisticsResponse.FailureAnalysis(
+                        AnalysisFailureCode.OCR_FAILED, 1L));
         assertThat(result.hasData()).isTrue();
     }
 
@@ -99,7 +111,9 @@ class AdminStatisticsServiceTest {
         when(stat.getFileType()).thenReturn(fileType);
         when(stat.getStatus()).thenReturn(status);
         when(stat.getCreatedAt()).thenReturn(Instant.parse(createdAt));
-        when(stat.getCompletedAt()).thenReturn(Instant.parse(completedAt));
+        if (status == AnalysisJobStatus.SUCCEEDED) {
+            when(stat.getCompletedAt()).thenReturn(Instant.parse(completedAt));
+        }
         return stat;
     }
 }

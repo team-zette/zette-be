@@ -98,7 +98,7 @@
 
 ### GET /api/me — 내 정보와 세션 확인
 - 프론트가 로그인 여부를 확인할 때 사용. 오류 `401`.
-- `userId`는 JSON 숫자이며, `email`·`name`은 제공되지 않은 경우 `null`입니다.
+- `userId`는 JSON 숫자이며, `email`·`name`은 제공되지 않은 경우 `null`입니다. `role`은 `USER` 또는 `ADMIN`입니다.
 - `sessionExpiresAt`은 로그인 완료 시 저장한 절대 만료 시각을 한국 시간(`+09:00`), 초 단위 문자열로 반환합니다(소수점 초 버림). 세션에 저장한 만료 시각은 변경하지 않으며 조회해도 연장하지 않습니다.
 
 ```json
@@ -106,6 +106,7 @@
   "userId": 1,
   "email": "user@example.com",
   "name": "홍길동",
+  "role": "USER",
   "sessionExpiresAt": "2026-11-02T18:00:00+09:00"
 }
 ```
@@ -1125,19 +1126,22 @@ Google(P1)과 톡캘린더(Kakao, P3)는 **경로의 제공자 이름만 다르�
 | Query | `page` | 선택 | integer | 기본 0, 0 이상 |
 | Query | `size` | 선택 | integer | 기본 20, 1~100 |
 | Query | `status` | 선택 | string | `ACTIVE` 또는 `SUSPENDED` |
+| Query | `email` | 선택 | string | 이메일 부분 검색(대소문자 구분 없음) |
 
 ```json
 {
   "items": [
-    { "userId": 1, "status": "ACTIVE", "createdAt": "2026-11-03T10:00:00+09:00" }
+    { "userId": 1, "email": "user@example.com", "status": "ACTIVE", "createdAt": "2026-11-03T10:00:00+09:00" }
   ],
   "page": 0,
   "size": 20,
-  "totalElements": 1
+  "totalElements": 1,
+  "statusCounts": { "active": 1, "suspended": 0 }
 }
 ```
 
-- 계정 ID·상태·가입 시각만 반환 (이메일·이름도 없음).
+- 계정 ID·이메일·상태·가입 시각을 반환한다. 비밀번호 등 인증 정보와 이름은 반환하지 않는다.
+- `statusCounts`는 검색·상태 필터와 무관한 전체 회원 수다.
 - ERD 인덱스 `users (status, created_at)`가 이 조회용.
 
 ### PATCH /api/admin/users/{userId} — 회원 상태 변경
@@ -1191,8 +1195,15 @@ Google(P1)과 톡캘린더(Kakao, P3)는 **경로의 제공자 이름만 다르�
         "succeededCount": 7,
         "failedCount": 2,
         "timedOutCount": 1,
-        "processingCount": 0
+        "processingCount": 0,
+        "durationMs": { "p50": 20000, "p95": 90000 }
       }
+    ],
+    "daily": [
+      { "date": "2026-11-01", "requestCount": 3 }
+    ],
+    "failureByCode": [
+      { "failureCode": "OCR_FAILED", "count": 2 }
     ]
   },
   "hasData": true
@@ -1203,7 +1214,10 @@ Google(P1)과 톡캘린더(Kakao, P3)는 **경로의 제공자 이름만 다르�
 |---|---|
 | 기간 | Asia/Seoul 기준 시작일 00:00 포함 ~ 종료일 다음날 00:00 미포함, **작업 생성 시각** 기준 |
 | 성공률 | 분모 = 기간 내 완료된 성공+실패+시간초과. 0이면 `successRate: null` |
-| 처리시간 | 완료 작업의 생성~완료 소요시간. 데이터 없으면 `p50`/`p95` = null |
+| 처리시간 | 성공한 작업의 생성~완료 소요시간. 실패·시간초과 작업은 제외하며, 데이터 없으면 `p50`/`p95` = null |
+| 파일 유형별 처리시간 | 파일 유형별 성공한 작업의 생성~완료 소요시간. 실패·시간초과 작업은 제외하며, 데이터 없으면 `p50`/`p95` = null |
+| 일별 요청 | Asia/Seoul 기준 작업 생성일별 종료+처리 중 요청 수. 기간 내 모든 날짜를 반환 |
+| 실패 원인 | `analysis_stats.failure_code`에 보존된 실패 코드별 종료 건수. V12 이전에 기록된 `failure_code = null`인 레거시 행은 원인을 복원할 수 없어 이 집계에서 제외 |
 | 요청·처리 중 | 따로 표시. ERD: 처리 중 수는 `analysis_jobs`에서 세고, 요청 수 = 종료 건수 + 처리 중 건수 |
 | 파일 형식 | `PDF`, `IMAGE`, `HWP`, `DOCX`별로 같은 기준 |
 | 활성 사용자 | 기간 내 보호 API를 사용한 고유 사용자 수 [설계안] (ERD P2 `user_daily_activities`) |

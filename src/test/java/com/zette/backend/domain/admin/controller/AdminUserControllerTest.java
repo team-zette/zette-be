@@ -47,19 +47,24 @@ class AdminUserControllerTest {
 
     @Test
     void listsUsersWithFilterAndPagination() throws Exception {
-        when(adminUserService.getUsers(1L, 1, 10, UserStatus.SUSPENDED))
+        when(adminUserService.getUsers(1L, 1, 10, UserStatus.SUSPENDED, "admin@example.com"))
                 .thenReturn(new AdminUserListResponse(
                         List.of(new AdminUserResponse(
-                                7L, UserStatus.SUSPENDED, OffsetDateTime.parse("2026-11-03T10:00:00+09:00"))),
-                        1, 10, 11));
+                                7L, "admin@example.com", UserStatus.SUSPENDED,
+                                OffsetDateTime.parse("2026-11-03T10:00:00+09:00"))),
+                        1, 10, 11, new AdminUserListResponse.StatusCounts(10, 1)));
 
         mockMvc.perform(get("/api/admin/users")
                         .param("page", "1")
                         .param("size", "10")
-                        .param("status", "SUSPENDED"))
+                        .param("status", "SUSPENDED")
+                        .param("email", "admin@example.com"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.items[0].userId").value(7))
+                .andExpect(jsonPath("$.items[0].email").value("admin@example.com"))
                 .andExpect(jsonPath("$.items[0].status").value("SUSPENDED"))
+                .andExpect(jsonPath("$.statusCounts.active").value(10))
+                .andExpect(jsonPath("$.statusCounts.suspended").value(1))
                 .andExpect(jsonPath("$.page").value(1))
                 .andExpect(jsonPath("$.size").value(10))
                 .andExpect(jsonPath("$.totalElements").value(11));
@@ -96,7 +101,7 @@ class AdminUserControllerTest {
 
     @Test
     void generalUserIsForbidden() throws Exception {
-        when(adminUserService.getUsers(1L, 0, 20, null))
+        when(adminUserService.getUsers(1L, 0, 20, null, null))
                 .thenThrow(new BusinessException(CommonErrorCode.FORBIDDEN));
 
         mockMvc.perform(get("/api/admin/users"))

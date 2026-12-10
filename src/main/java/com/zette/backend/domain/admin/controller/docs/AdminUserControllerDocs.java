@@ -24,7 +24,7 @@ public interface AdminUserControllerDocs {
     @ApiResponse(responseCode = "403", description = "FORBIDDEN",
             content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     AdminUserListResponse getUsers(
-            @Parameter(hidden = true) Long adminUserId, int page, int size, UserStatus status);
+            @Parameter(hidden = true) Long adminUserId, int page, int size, UserStatus status, String email);
 
     @Operation(operationId = "updateAdminUserStatus", summary = "회원 상태 변경")
     @ApiResponse(responseCode = "200", description = "변경된 회원 상태")

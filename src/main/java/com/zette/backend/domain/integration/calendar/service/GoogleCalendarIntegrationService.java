@@ -355,17 +355,25 @@ public class GoogleCalendarIntegrationService {
     }
 
     private void logGoogleApiError(String operation, RestClientResponseException exception) {
-        String reason = null;
+        String reason = extractGoogleApiReason(jsonMapper, exception.getResponseBodyAsString());
+        log.warn("Google Calendar API error. operation={} status={} statusText={} reason={}",
+                operation, exception.getStatusCode().value(), exception.getStatusText(), reason);
+    }
+
+    static String extractGoogleApiReason(JsonMapper jsonMapper, String responseBody) {
         try {
-            JsonNode errors = jsonMapper.readTree(exception.getResponseBodyAsString()).path("error").path("errors");
+            JsonNode error = jsonMapper.readTree(responseBody).path("error");
+            if (error.isString()) {
+                return error.asText();
+            }
+            JsonNode errors = error.path("errors");
             if (errors.isArray() && !errors.isEmpty()) {
-                reason = errors.get(0).path("reason").asText(null);
+                return errors.get(0).path("reason").asText(null);
             }
         } catch (JacksonException ignored) {
             // The response body may not be JSON; status information is still useful.
         }
-        log.warn("Google Calendar API error. operation={} status={} statusText={} reason={}",
-                operation, exception.getStatusCode().value(), exception.getStatusText(), reason);
+        return null;
     }
 
     private CalendarExportResponse toResponse(long scheduleId, String eventId, Instant syncedAt) {

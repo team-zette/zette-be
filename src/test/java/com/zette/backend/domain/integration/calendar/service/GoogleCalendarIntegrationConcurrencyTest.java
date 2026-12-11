@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.zette.backend.domain.integration.calendar.CalendarExportAction;
@@ -19,6 +20,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -97,6 +99,20 @@ class GoogleCalendarIntegrationConcurrencyTest {
                 scheduleId)).isEqualTo(1);
     }
 
+    @Test
+    void usesAnalysisJobTitleAsGoogleEventSummary() {
+        long scheduleId = insertSchedule();
+        insertConnection();
+        when(calendarClient.createEvent(anyString(), eq("primary"), anyMap())).thenReturn("google-event-title");
+
+        integrationService.export(userId, scheduleId, CalendarExportAction.CREATE);
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<java.util.Map<String, Object>> eventCaptor = ArgumentCaptor.forClass(java.util.Map.class);
+        verify(calendarClient).createEvent(anyString(), eq("primary"), eventCaptor.capture());
+        assertThat(eventCaptor.getValue()).containsEntry("summary", "Concurrent document title");
+    }
+
     private long insertSchedule() {
         jdbcTemplate.update(
                 "INSERT INTO users (role, status, created_at, updated_at) VALUES ('USER', 'ACTIVE', CURRENT_TIMESTAMP(6), CURRENT_TIMESTAMP(6))");
@@ -104,8 +120,8 @@ class GoogleCalendarIntegrationConcurrencyTest {
         jdbcTemplate.update(
                 """
                 INSERT INTO analysis_jobs
-                    (user_id, file_name, file_type, status, created_at, deadline_at, completed_at)
-                VALUES (?, 'concurrent.pdf', 'PDF', 'SUCCEEDED', CURRENT_TIMESTAMP(6),
+                    (user_id, file_name, file_type, status, title, created_at, deadline_at, completed_at)
+                VALUES (?, 'concurrent.pdf', 'PDF', 'SUCCEEDED', 'Concurrent document title', CURRENT_TIMESTAMP(6),
                         CURRENT_TIMESTAMP(6) + INTERVAL 3 MINUTE, CURRENT_TIMESTAMP(6))
                 """,
                 userId);

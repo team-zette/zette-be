@@ -309,11 +309,19 @@ public class GoogleCalendarIntegrationService {
     private Schedule findSchedule(long userId, long scheduleId) {
         try {
             return jdbcTemplate.queryForObject(
-                    "SELECT id, name, start_at, end_at, deadline_at, all_day FROM schedules WHERE id = ? AND user_id = ? AND deleted_at IS NULL FOR UPDATE",
+                    """
+                    SELECT s.id, s.name, s.start_at, s.end_at, s.deadline_at, s.all_day,
+                           COALESCE(NULLIF(j.title, ''), NULLIF(j.file_name, ''), s.name) AS document_title
+                    FROM schedules s
+                    JOIN analysis_jobs j ON j.id = s.job_id
+                    WHERE s.id = ? AND s.user_id = ? AND s.deleted_at IS NULL
+                    FOR UPDATE
+                    """,
                     (resultSet, rowNum) -> new Schedule(
                             resultSet.getLong("id"), resultSet.getString("name"),
                             timestamp(resultSet.getTimestamp("start_at")), timestamp(resultSet.getTimestamp("end_at")),
-                            timestamp(resultSet.getTimestamp("deadline_at")), resultSet.getBoolean("all_day")),
+                            timestamp(resultSet.getTimestamp("deadline_at")), resultSet.getBoolean("all_day"),
+                            resultSet.getString("document_title")),
                     scheduleId,
                     userId);
         } catch (EmptyResultDataAccessException exception) {
@@ -336,7 +344,7 @@ public class GoogleCalendarIntegrationService {
             throw new BusinessException(CalendarIntegrationErrorCode.NO_FIXED_DATE);
         }
         Map<String, Object> event = new LinkedHashMap<>();
-        event.put("summary", schedule.name());
+        event.put("summary", schedule.documentTitle());
         if (schedule.allDay()) {
             LocalDate startDate = start.atZone(SERVICE_ZONE).toLocalDate();
             LocalDate endDate = (schedule.endAt() == null ? start : schedule.endAt()).atZone(SERVICE_ZONE).toLocalDate().plusDays(1);
@@ -416,6 +424,13 @@ public class GoogleCalendarIntegrationService {
     private record EventMapping(String externalEventId, Instant syncedAt) {
     }
 
-    private record Schedule(long id, String name, Instant startAt, Instant endAt, Instant deadlineAt, boolean allDay) {
+    private record Schedule(
+            long id,
+            String name,
+            Instant startAt,
+            Instant endAt,
+            Instant deadlineAt,
+            boolean allDay,
+            String documentTitle) {
     }
 }

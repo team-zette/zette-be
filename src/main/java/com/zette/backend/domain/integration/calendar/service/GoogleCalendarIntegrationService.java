@@ -315,7 +315,7 @@ public class GoogleCalendarIntegrationService {
                     FROM schedules s
                     JOIN analysis_jobs j ON j.id = s.job_id
                     WHERE s.id = ? AND s.user_id = ? AND s.deleted_at IS NULL
-                    FOR UPDATE
+                    FOR UPDATE OF s
                     """,
                     (resultSet, rowNum) -> new Schedule(
                             resultSet.getLong("id"), resultSet.getString("name"),

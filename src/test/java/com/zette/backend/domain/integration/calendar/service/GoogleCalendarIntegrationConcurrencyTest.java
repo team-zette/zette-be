@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.zette.backend.domain.integration.calendar.CalendarExportAction;
@@ -11,6 +12,7 @@ import com.zette.backend.domain.integration.calendar.GoogleCalendarClient;
 import com.zette.backend.domain.integration.calendar.GoogleCalendarTokenCipher;
 import com.zette.backend.domain.integration.calendar.service.GoogleCalendarIntegrationService.ExportOutcome;
 import java.time.Instant;
+import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -19,6 +21,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -55,7 +58,7 @@ class GoogleCalendarIntegrationConcurrencyTest {
 
     @Test
     void concurrentFirstCreateCreatesOnlyOneGoogleEvent() throws Exception {
-        long scheduleId = insertSchedule();
+        long scheduleId = insertSchedule("Concurrent document title");
         insertConnection();
 
         CountDownLatch createStarted = new CountDownLatch(1);
@@ -97,18 +100,60 @@ class GoogleCalendarIntegrationConcurrencyTest {
                 scheduleId)).isEqualTo(1);
     }
 
-    private long insertSchedule() {
+    @Test
+    void usesAnalysisJobTitleAsGoogleEventSummary() {
+        long scheduleId = insertSchedule("Concurrent document title");
+        insertConnection();
+        when(calendarClient.createEvent(anyString(), eq("primary"), anyMap())).thenReturn("google-event-title");
+
+        integrationService.export(userId, scheduleId, CalendarExportAction.CREATE);
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<Map<String, Object>> eventCaptor = ArgumentCaptor.forClass(Map.class);
+        verify(calendarClient).createEvent(anyString(), eq("primary"), eventCaptor.capture());
+        assertThat(eventCaptor.getValue()).containsEntry("summary", "Concurrent document title");
+    }
+
+    @Test
+    void usesFileNameWhenAnalysisJobHasNoTitle() {
+        long scheduleId = insertSchedule(null);
+        insertConnection();
+        when(calendarClient.createEvent(anyString(), eq("primary"), anyMap())).thenReturn("google-event-file-name");
+
+        integrationService.export(userId, scheduleId, CalendarExportAction.CREATE);
+
+        ArgumentCaptor<Map<String, Object>> eventCaptor = ArgumentCaptor.forClass(Map.class);
+        verify(calendarClient).createEvent(anyString(), eq("primary"), eventCaptor.capture());
+        assertThat(eventCaptor.getValue()).containsEntry("summary", "concurrent.pdf");
+    }
+
+    @Test
+    void usesAnalysisJobTitleWhenUpdatingExistingGoogleEvent() {
+        long scheduleId = insertSchedule("Concurrent document title");
+        insertConnection();
+        when(calendarClient.createEvent(anyString(), eq("primary"), anyMap())).thenReturn("google-event-update");
+
+        integrationService.export(userId, scheduleId, CalendarExportAction.CREATE);
+        integrationService.export(userId, scheduleId, CalendarExportAction.UPDATE);
+
+        ArgumentCaptor<Map<String, Object>> eventCaptor = ArgumentCaptor.forClass(Map.class);
+        verify(calendarClient).updateEvent(anyString(), eq("primary"), eq("google-event-update"), eventCaptor.capture());
+        assertThat(eventCaptor.getValue()).containsEntry("summary", "Concurrent document title");
+    }
+
+    private long insertSchedule(String documentTitle) {
         jdbcTemplate.update(
                 "INSERT INTO users (role, status, created_at, updated_at) VALUES ('USER', 'ACTIVE', CURRENT_TIMESTAMP(6), CURRENT_TIMESTAMP(6))");
         userId = lastId();
         jdbcTemplate.update(
                 """
                 INSERT INTO analysis_jobs
-                    (user_id, file_name, file_type, status, created_at, deadline_at, completed_at)
-                VALUES (?, 'concurrent.pdf', 'PDF', 'SUCCEEDED', CURRENT_TIMESTAMP(6),
+                    (user_id, file_name, file_type, status, title, created_at, deadline_at, completed_at)
+                VALUES (?, 'concurrent.pdf', 'PDF', 'SUCCEEDED', ?, CURRENT_TIMESTAMP(6),
                         CURRENT_TIMESTAMP(6) + INTERVAL 3 MINUTE, CURRENT_TIMESTAMP(6))
                 """,
-                userId);
+                userId,
+                documentTitle);
         long jobId = lastId();
         jdbcTemplate.update(
                 """

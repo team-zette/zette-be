@@ -43,6 +43,7 @@ public record AiAnalysisResponse(
             String itemId,
             String itemStatus,
             String sourceValue,
+            String title,
             JsonNode normalizedValue,
             String evidenceQuote,
             JsonNode sourceLocation,

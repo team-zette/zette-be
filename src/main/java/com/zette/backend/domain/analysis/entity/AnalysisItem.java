@@ -47,6 +47,9 @@ public class AnalysisItem {
     @Column(name = "source_value", updatable = false, columnDefinition = "TEXT")
     private String sourceValue;
 
+    @Column(name = "title", updatable = false, length = 255)
+    private String title;
+
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "normalized_value", updatable = false)
     private String normalizedValue;
@@ -109,6 +112,7 @@ public class AnalysisItem {
         item.aiItemId = extracted.aiItemId();
         item.itemStatus = extracted.itemStatus();
         item.sourceValue = extracted.sourceValue();
+        item.title = extracted.title();
         item.normalizedValue = extracted.normalizedValue();
         item.evidenceQuote = extracted.evidenceQuote();
         item.sourceLocation = extracted.sourceLocation();
@@ -172,6 +176,10 @@ public class AnalysisItem {
         return sourceValue;
     }
 
+    public String getTitle() {
+        return title;
+    }
+
     public String getNormalizedValue() {
         return normalizedValue;
     }
@@ -221,6 +229,7 @@ public class AnalysisItem {
             String aiItemId,
             AnalysisItemStatus itemStatus,
             String sourceValue,
+            String title,
             String normalizedValue,
             String evidenceQuote,
             String sourceLocation,

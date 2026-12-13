@@ -150,6 +150,7 @@ erDiagram
 | `sort_order` | int | NOT NULL | 필드 안의 표시 순서 |
 | `item_status` | varchar | NOT NULL | `PRESENT`, `NOT_FOUND`, `INSUFFICIENT_EVIDENCE`, `NOT_APPLICABLE` |
 | `source_value` | text | NULL 가능 | 원문 값 |
+| `title` | varchar(255) | NULL 가능 | AI가 생성한 항목 제목 |
 | `normalized_value` | json | NULL 가능 | AI 구조화 값 |
 | `evidence_quote` | text | NULL 가능 | 원문 근거 |
 | `source_location` | json | NOT NULL | 원문 위치 |

@@ -371,6 +371,7 @@
 | `itemId` | integer | 백엔드가 발급한 항목 ID | `id` |
 | `itemStatus` | string | 아래 표 | |
 | `sourceValue` | string \| null | 원문 값 | |
+| `title` | string \| null | AI가 생성한 항목 제목. 일정·체크리스트 이름 생성 시 우선 사용 | `title` |
 | `normalizedValue` | object \| null | 필드별 구조화 값 (4.2) | `normalized_value` (json) |
 | `evidenceQuote` | string \| null | 원문 근거 | |
 | `sourceLocation` | object | 원문 위치 (4.3) | |
@@ -854,6 +855,10 @@
 | `endDate` | string \| null | 기간 종료 |
 | `deadline` | string \| null | 최종 마감 |
 | `googleCalendar` | object | Google Calendar 등록·동기화 상태 |
+
+### 일정 생성 이름 규칙
+
+확정된 기간·최종 마감 항목의 일정 이름은 `title` → 확정값의 `text` → `sourceValue` 순서로 선택합니다. AI `title`이 없는 기존 분석 항목은 기존 fallback 규칙을 적용합니다.
 
 `googleCalendar` 객체는 다음 필드를 포함한다.
 

@@ -57,6 +57,14 @@ class ScheduleServiceSyncTest {
     }
 
     @Test
+    void previewPrefersAiTitleOverConfirmedText() {
+        assertThat(scheduleService.previewFromConfirmedValue(
+                        "PERIOD", "신청 기간", "2026년 12월 10일 ~ 12월 20일", "2026년 12월 10일 ~ 12월 20일",
+                        "date_range", "2026-12-10", "2026-12-20"))
+                .contains(new ScheduleSyncValue("PERIOD", "신청 기간", "2026-12-10", "2026-12-20", null));
+    }
+
+    @Test
     void previewIsEmptyWithoutFixedDate() {
         assertThat(preview("FINAL_DEADLINE", "마감", "추후 공지", "unknown", null, null)).isEmpty();
         assertThat(preview("FINAL_DEADLINE", "마감", "마감", "exact_date", null, null)).isEmpty();

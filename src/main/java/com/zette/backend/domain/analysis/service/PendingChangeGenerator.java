@@ -129,8 +129,8 @@ public class PendingChangeGenerator {
             return Optional.empty();
         }
         return scheduleService.previewFromConfirmedValue(
-                item.getFieldType().name(), item.getSourceValue(), value.text(), value.dateType(), value.startIso(),
-                value.endIso());
+                item.getFieldType().name(), item.getTitle(), item.getSourceValue(), value.text(), value.dateType(),
+                value.startIso(), value.endIso());
     }
 
     /** 앞선 처리 전 변경이 수정(UPDATE)이면 그 변경 후 값. */

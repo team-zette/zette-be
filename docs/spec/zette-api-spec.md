@@ -371,7 +371,7 @@
 | `itemId` | integer | 백엔드가 발급한 항목 ID | `id` |
 | `itemStatus` | string | 아래 표 | |
 | `sourceValue` | string \| null | 원문 값 | |
-| `title` | string \| null | AI가 생성한 항목 제목. 일정·체크리스트 이름 생성 시 우선 사용 | `title` |
+| `title` | string \| null | AI가 생성한 항목 제목. 사용자가 확정값을 수정하지 않은 경우 일정·체크리스트 이름 생성에 사용 | `title` |
 | `normalizedValue` | object \| null | 필드별 구조화 값 (4.2) | `normalized_value` (json) |
 | `evidenceQuote` | string \| null | 원문 근거 | |
 | `sourceLocation` | object | 원문 위치 (4.3) | |
@@ -606,7 +606,7 @@
 
 - 대상은 그 항목으로 만든(`source_item_id`) 삭제되지 않은 체크리스트 항목·일정만. 처음 확정한 항목(아직 대상이 없음)은 변경을 만들지 않음 (`CREATE`는 후속 작업).
 - **바뀐 부분만** 변경: 이전 확정값과 새 확정값을 비교해 이름·날짜 중 실제로 바뀐 것만 `after`에 넣고, 나머지는 지금 대상 값을 그대로 둠 → 사용자가 직접 고친 일정 날짜·이름이 보존됨.
-- 이름·날짜 계산은 체크리스트·일정 생성과 같은 규칙 (체크리스트: 확정 `text` → `sourceValue`, 255자. 일정: `ScheduleService` 생성 규칙).
+- 이름·날짜 계산은 체크리스트·일정 생성과 같은 규칙 (사용자 수정 `text` → AI `title` → 확정 `text` → `sourceValue`, 255자).
 - 대상마다 처리 전 변경은 **최신 1개**. 다시 확정하면 앞선 변경을 지우고 새로 만들며, 앞선 변경에서 바뀐 부분은 이어받음. 결과가 지금 대상 값과 같아지면 앞선 변경만 지우고 끝.
 - 사용자가 대상(체크리스트 항목·일정)을 직접 삭제하면 그 변경은 조회·개수에서 빠짐.
 
@@ -714,7 +714,7 @@
 |---|---|
 | 단위 | 분석 작업 1개당 체크리스트 1개 (`checklists.job_id` UNIQUE) |
 | 원천 | **확정된**(`CONFIRMED`) 제외하지 않은 `requiredDocuments`, `requiredActions` 항목 |
-| 항목 이름 | [2026-12-08 구현] 확정값의 `text` → `sourceValue` 순서. 둘 다 비어 있으면 만들지 않음, 255자 초과는 자름 |
+| 항목 이름 | [2026-12-13 구현] 사용자 수정 `text` → AI `title` → 확정값의 `text` → `sourceValue` 순서. 모두 비어 있으면 만들지 않음, 255자 초과는 자름 |
 | 항목 순서 | [2026-12-08 구현] 서류 → 할 일, 각각 분석 결과의 정렬 순서 |
 | 대체 서류 | [2026-12-08 구현] "A 또는 B"는 나누지 않고 분석 항목 1개 = 체크리스트 항목 1개 (`checklist_items.source_item_id` UNIQUE) |
 | 이미 있을 때 | [2026-12-08 구현] 나중에 확정한 항목이 있어도 추가하지 않고 기존 체크리스트를 돌려줌 (반영 대기 변경에서 다룸) |
@@ -858,7 +858,7 @@
 
 ### 일정 생성 이름 규칙
 
-확정된 기간·최종 마감 항목의 일정 이름은 `title` → 확정값의 `text` → `sourceValue` 순서로 선택합니다. AI `title`이 없는 기존 분석 항목은 기존 fallback 규칙을 적용합니다.
+확정된 기간·최종 마감 항목의 일정 이름은 사용자가 수정한 확정값 `text` → AI `title` → 확정값의 `text` → `sourceValue` 순서로 선택합니다. AI `title`이 없는 기존 분석 항목은 기존 fallback 규칙을 적용합니다.
 
 `googleCalendar` 객체는 다음 필드를 포함한다.
 

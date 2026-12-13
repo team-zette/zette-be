@@ -39,6 +39,7 @@ public class ChecklistSourceRepository {
                 SELECT id,
                        field_type,
                        source_value,
+                       title,
                        CASE WHEN JSON_TYPE(JSON_EXTRACT(confirmed_value, '$.text')) = 'STRING'
                             THEN JSON_UNQUOTE(JSON_EXTRACT(confirmed_value, '$.text'))
                        END AS confirmed_text
@@ -52,10 +53,11 @@ public class ChecklistSourceRepository {
                 (resultSet, rowNum) -> new SourceItem(
                         resultSet.getLong("id"),
                         resultSet.getString("confirmed_text"),
-                        resultSet.getString("source_value")),
+                        resultSet.getString("source_value"),
+                        resultSet.getString("title")),
                 jobId);
     }
 
-    public record SourceItem(long id, String confirmedText, String sourceValue) {
+    public record SourceItem(long id, String confirmedText, String sourceValue, String title) {
     }
 }

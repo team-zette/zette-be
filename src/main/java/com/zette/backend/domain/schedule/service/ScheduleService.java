@@ -388,10 +388,7 @@ public class ScheduleService {
             return null;
         }
 
-        String name = item.title();
-        if (name == null || name.isBlank()) {
-            name = item.confirmedText();
-        }
+        String name = scheduleName(item.title(), item.confirmedText(), item.sourceValue());
         if (name == null || name.isBlank()) {
             name = item.sourceValue();
         }
@@ -421,6 +418,24 @@ public class ScheduleService {
             return null;
         }
         return new ScheduleDraft(DEADLINE, name, null, null, deadline, deadline.allDay());
+    }
+
+    private String scheduleName(String title, String confirmedText, String sourceValue) {
+        boolean edited = confirmedText != null && !confirmedText.isBlank()
+                && !confirmedText.equals(sourceValue);
+        if (edited) {
+            return confirmedText.strip();
+        }
+        return firstNonBlank(title, confirmedText, sourceValue);
+    }
+
+    private String firstNonBlank(String... values) {
+        for (String value : values) {
+            if (value != null && !value.isBlank()) {
+                return value.strip();
+            }
+        }
+        return null;
     }
 
     private boolean isCreatableDateType(String dateType) {

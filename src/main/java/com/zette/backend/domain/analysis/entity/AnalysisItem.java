@@ -21,6 +21,8 @@ import org.hibernate.type.SqlTypes;
 @Table(name = "analysis_items")
 public class AnalysisItem {
 
+    private static final int MAX_TITLE_LENGTH = 255;
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -112,7 +114,7 @@ public class AnalysisItem {
         item.aiItemId = extracted.aiItemId();
         item.itemStatus = extracted.itemStatus();
         item.sourceValue = extracted.sourceValue();
-        item.title = extracted.title();
+        item.title = normalizeTitle(extracted.title());
         item.normalizedValue = extracted.normalizedValue();
         item.evidenceQuote = extracted.evidenceQuote();
         item.sourceLocation = extracted.sourceLocation();
@@ -236,5 +238,16 @@ public class AnalysisItem {
             boolean reviewRequired,
             String reviewReasons,
             String reviewNote) {
+    }
+
+    private static String normalizeTitle(String title) {
+        if (title == null || title.isBlank()) {
+            return null;
+        }
+        String stripped = title.strip();
+        if (stripped.codePointCount(0, stripped.length()) <= MAX_TITLE_LENGTH) {
+            return stripped;
+        }
+        return stripped.substring(0, stripped.offsetByCodePoints(0, MAX_TITLE_LENGTH));
     }
 }

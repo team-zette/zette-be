@@ -176,6 +176,10 @@ class AnalysisExecutionTest {
                 .containsEntry("excluded", false);
         // 키는 camelCase로, 값은 원본 그대로 저장한다. JSON 문자열이 아니라 JSON 객체여야 경로로 읽힌다.
         assertThat(json("normalized_value", "$.dateType", "PERIOD")).isEqualTo("date_range");
+        assertThat(jdbcTemplate.queryForObject(
+                        "SELECT title FROM analysis_items WHERE job_id = ? AND field_type = 'PERIOD'",
+                        String.class, jobId))
+                .isEqualTo("월세 지원 신청 기간");
         assertThat(json("normalized_value", "$.dueDate.startIso", "REQUIRED_ACTION")).isEqualTo("2026-12-20");
         assertThat(json("normalized_value", "$.dependencyItemIds[0]", "REQUIRED_ACTION")).isEqualTo("DOC-001");
         assertThat(json("source_location", "$.locatorType", "PERIOD")).isEqualTo("pdf_text");

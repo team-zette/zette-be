@@ -78,11 +78,13 @@ public class PendingChangeGenerator {
                     item.getJobId(), item.getId(), target.getId(), PendingChangeType.DELETE, before, null, now));
             return;
         }
-        String newName = ChecklistItemName.of(next.text(), item.getSourceValue());
+        String newName = ChecklistItemName.of(item.getTitle(), next.text(), item.getSourceValue());
         if (newName == null) {
             return;
         }
-        String previousName = previous == null ? null : ChecklistItemName.of(previous.text(), item.getSourceValue());
+        String previousName = previous == null
+                ? null
+                : ChecklistItemName.of(item.getTitle(), previous.text(), item.getSourceValue());
         String afterName = newName.equals(previousName) ? baseName : newName;
         if (afterName.equals(target.getName())) {
             return;
@@ -129,8 +131,8 @@ public class PendingChangeGenerator {
             return Optional.empty();
         }
         return scheduleService.previewFromConfirmedValue(
-                item.getFieldType().name(), item.getSourceValue(), value.text(), value.dateType(), value.startIso(),
-                value.endIso());
+                item.getFieldType().name(), item.getTitle(), item.getSourceValue(), value.text(), value.dateType(),
+                value.startIso(), value.endIso());
     }
 
     /** 앞선 처리 전 변경이 수정(UPDATE)이면 그 변경 후 값. */

@@ -60,6 +60,7 @@ public class AnalysisResultMapper {
                 item.itemId(),
                 toItemStatus(item.itemStatus()),
                 item.sourceValue(),
+                item.title(),
                 isNull(item.normalizedValue()) ? null : toCamelCaseKeys(item.normalizedValue()).toString(),
                 item.evidenceQuote(),
                 toCamelCaseKeys(item.sourceLocation()).toString(),

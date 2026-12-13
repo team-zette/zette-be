@@ -179,6 +179,7 @@ class AnalysisResultControllerTest {
     private AnalysisItemResponse item() {
         return new AnalysisItemResponse(
                 11L, AnalysisItemStatus.PRESENT, "2026년 11월 10일까지",
+                null,
                 jsonMapper.readTree("{\"dateType\":\"exact_date\",\"startIso\":\"2026-11-10\"}"),
                 "신청은 2026년 11월 10일까지 가능합니다.",
                 jsonMapper.readTree("{\"locatorType\":\"pdf_text\",\"page\":1}"),

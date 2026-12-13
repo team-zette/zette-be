@@ -46,6 +46,7 @@
           "item_id": "PER-001",
           "item_status": "present",
           "source_value": "2026년 12월 10일 ~ 12월 20일",
+          "title": "월세 지원 신청 기간",
           "normalized_value": {
             "date_type": "date_range",
             "start_iso": "2026-12-10",
@@ -77,6 +78,7 @@
           "item_id": "DL-001",
           "item_status": "present",
           "source_value": "2026년 12월 20일 18:00까지",
+          "title": "월세 지원 최종 마감",
           "normalized_value": {
             "date_type": "exact_datetime",
             "start_iso": "2026-12-20T18:00:00+09:00",

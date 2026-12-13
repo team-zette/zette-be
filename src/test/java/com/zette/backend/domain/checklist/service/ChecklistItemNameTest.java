@@ -12,6 +12,16 @@ class ChecklistItemNameTest {
     }
 
     @Test
+    void aiTitleIsUsedWhenConfirmedTextWasNotEdited() {
+        assertThat(ChecklistItemName.of("신청 기간", "등본", "등본")).isEqualTo("신청 기간");
+    }
+
+    @Test
+    void editedConfirmedTextIsUsedBeforeAiTitle() {
+        assertThat(ChecklistItemName.of("신청 기간", "수정한 일정", "등본")).isEqualTo("수정한 일정");
+    }
+
+    @Test
     void sourceValueIsUsedWhenTextIsBlank() {
         assertThat(ChecklistItemName.of(" ", " 등본 ")).isEqualTo("등본");
         assertThat(ChecklistItemName.of(null, "등본")).isEqualTo("등본");

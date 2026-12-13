@@ -21,6 +21,8 @@ import org.hibernate.type.SqlTypes;
 @Table(name = "analysis_items")
 public class AnalysisItem {
 
+    private static final int MAX_TITLE_LENGTH = 255;
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -46,6 +48,9 @@ public class AnalysisItem {
 
     @Column(name = "source_value", updatable = false, columnDefinition = "TEXT")
     private String sourceValue;
+
+    @Column(name = "title", updatable = false, length = 255)
+    private String title;
 
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "normalized_value", updatable = false)
@@ -109,6 +114,7 @@ public class AnalysisItem {
         item.aiItemId = extracted.aiItemId();
         item.itemStatus = extracted.itemStatus();
         item.sourceValue = extracted.sourceValue();
+        item.title = normalizeTitle(extracted.title());
         item.normalizedValue = extracted.normalizedValue();
         item.evidenceQuote = extracted.evidenceQuote();
         item.sourceLocation = extracted.sourceLocation();
@@ -172,6 +178,10 @@ public class AnalysisItem {
         return sourceValue;
     }
 
+    public String getTitle() {
+        return title;
+    }
+
     public String getNormalizedValue() {
         return normalizedValue;
     }
@@ -221,11 +231,23 @@ public class AnalysisItem {
             String aiItemId,
             AnalysisItemStatus itemStatus,
             String sourceValue,
+            String title,
             String normalizedValue,
             String evidenceQuote,
             String sourceLocation,
             boolean reviewRequired,
             String reviewReasons,
             String reviewNote) {
+    }
+
+    private static String normalizeTitle(String title) {
+        if (title == null || title.isBlank()) {
+            return null;
+        }
+        String stripped = title.strip();
+        if (stripped.codePointCount(0, stripped.length()) <= MAX_TITLE_LENGTH) {
+            return stripped;
+        }
+        return stripped.substring(0, stripped.offsetByCodePoints(0, MAX_TITLE_LENGTH));
     }
 }

@@ -84,6 +84,7 @@ Table analysis_items {
   sort_order int [not null, note: '필드 안의 표시 순서']
   item_status varchar [not null, note: 'PRESENT, NOT_FOUND, INSUFFICIENT_EVIDENCE, NOT_APPLICABLE']
   source_value text [note: '원문 값']
+  title varchar(255) [note: 'AI가 생성한 항목 제목']
   normalized_value json [note: 'AI 구조화 값']
   evidence_quote text [note: '원문 근거']
   source_location json [not null, note: '원문 위치']

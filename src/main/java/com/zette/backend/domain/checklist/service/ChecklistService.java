@@ -75,7 +75,7 @@ public class ChecklistService {
 
         List<NamedSource> sources = new ArrayList<>();
         for (SourceItem item : sourceRepository.findConfirmedItems(jobId)) {
-            String name = ChecklistItemName.of(item.confirmedText(), item.sourceValue());
+            String name = ChecklistItemName.of(item.title(), item.confirmedText(), item.sourceValue());
             if (name != null) {
                 sources.add(new NamedSource(item.id(), name));
             }

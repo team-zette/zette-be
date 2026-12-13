@@ -166,18 +166,19 @@ public class ScheduleService {
      * 확정 날짜가 없는 등 일정을 만들 수 없으면 empty.
      */
     public Optional<ScheduleSyncValue> previewFromConfirmedValue(
-            String fieldType, String sourceValue, String confirmedText, String dateType, String startIso,
+            String fieldType, String title, String sourceValue, String confirmedText, String dateType, String startIso,
             String endIso) {
         if (!PERIOD.equals(fieldType) && !FINAL_DEADLINE.equals(fieldType)) {
             return Optional.empty();
         }
-        boolean hasName = (confirmedText != null && !confirmedText.isBlank())
+        boolean hasName = (title != null && !title.isBlank())
+                || (confirmedText != null && !confirmedText.isBlank())
                 || (sourceValue != null && !sourceValue.isBlank());
         if (!hasName) {
             return Optional.empty();
         }
         ScheduleDraft draft = toScheduleDraft(
-                new AnalysisItem(0L, fieldType, sourceValue, confirmedText, dateType, startIso, endIso));
+                new AnalysisItem(0L, fieldType, sourceValue, title, confirmedText, dateType, startIso, endIso));
         if (draft == null) {
             return Optional.empty();
         }
@@ -187,6 +188,13 @@ public class ScheduleService {
                 format(draft.start(), draft.allDay()),
                 format(draft.end(), draft.allDay()),
                 format(draft.deadlineDateValue(), draft.allDay())));
+    }
+
+    /** 기존 내부 호출 호환용. AI 제목이 없는 레거시 분석 항목은 확정 text를 일정 이름으로 사용한다. */
+    public Optional<ScheduleSyncValue> previewFromConfirmedValue(
+            String fieldType, String sourceValue, String confirmedText, String dateType, String startIso,
+            String endIso) {
+        return previewFromConfirmedValue(fieldType, null, sourceValue, confirmedText, dateType, startIso, endIso);
     }
 
     /** 반영 대기 변경용. 분석 항목으로 만든 삭제되지 않은 일정을 잠그고 읽는다. */
@@ -340,6 +348,7 @@ public class ScheduleService {
                 SELECT id,
                        field_type,
                        source_value,
+                       title,
                        JSON_UNQUOTE(JSON_EXTRACT(confirmed_value, '$.text')) AS confirmed_text,
                        COALESCE(
                            JSON_UNQUOTE(JSON_EXTRACT(confirmed_value, '$.normalizedValue.dateType')),
@@ -364,6 +373,7 @@ public class ScheduleService {
                         resultSet.getLong("id"),
                         resultSet.getString("field_type"),
                         resultSet.getString("source_value"),
+                        resultSet.getString("title"),
                         resultSet.getString("confirmed_text"),
                         resultSet.getString("date_type"),
                         resultSet.getString("start_iso"),
@@ -378,7 +388,7 @@ public class ScheduleService {
             return null;
         }
 
-        String name = item.confirmedText();
+        String name = scheduleName(item.title(), item.confirmedText(), item.sourceValue());
         if (name == null || name.isBlank()) {
             name = item.sourceValue();
         }
@@ -408,6 +418,24 @@ public class ScheduleService {
             return null;
         }
         return new ScheduleDraft(DEADLINE, name, null, null, deadline, deadline.allDay());
+    }
+
+    private String scheduleName(String title, String confirmedText, String sourceValue) {
+        boolean edited = confirmedText != null && !confirmedText.isBlank()
+                && !confirmedText.equals(sourceValue);
+        if (edited) {
+            return confirmedText.strip();
+        }
+        return firstNonBlank(title, confirmedText, sourceValue);
+    }
+
+    private String firstNonBlank(String... values) {
+        for (String value : values) {
+            if (value != null && !value.isBlank()) {
+                return value.strip();
+            }
+        }
+        return null;
     }
 
     private boolean isCreatableDateType(String dateType) {
@@ -565,6 +593,7 @@ public class ScheduleService {
             long id,
             String fieldType,
             String sourceValue,
+            String title,
             String confirmedText,
             String dateType,
             String startIso,
